@@ -1,0 +1,132 @@
+@using System.Globalization
+@using WinStack.Services
+
+<li class="win-block @(Animate ? "settling" : "")">
+    <div class="block-meta">
+        <span class="win-number">#@Number</span>
+        <time datetime="@Win.CreatedAt.ToString("O", CultureInfo.InvariantCulture)">
+            <win-local-time>@Win.CreatedAt.ToString("MMM d, yyyy · h:mm tt 'UTC'", CultureInfo.InvariantCulture)</win-local-time>
+        </time>
+    </div>
+
+    @if (_editing)
+    {
+        <form class="edit-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <input @ref="_editInput" aria-label="Edit win description" aria-invalid="@(_editError is null ? null : "true")" maxlength="@Models.Win.MaxDescriptionLength"
+                   @bind="_description" @bind:event="oninput" />
+            @if (_editError is not null)
+            {
+                <p class="feedback" role="alert">@_editError</p>
+            }
+            <div class="block-actions">
+                <button class="quiet-button" type="submit" disabled="@Busy">Save</button>
+                <button class="quiet-button" type="button" disabled="@Busy" @onclick="Close">Cancel</button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <p class="win-description">@Win.Description</p>
+        @if (_confirming)
+        {
+            <div class="confirm-row">
+                <span>Delete this win?</span>
+                <div class="block-actions">
+                    <button @ref="_confirmButton" type="button" class="quiet-button danger" disabled="@Busy" @onclick="DeleteAsync">Confirm delete</button>
+                    <button type="button" class="quiet-button" disabled="@Busy" @onclick="Close">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="block-actions management">
+                <button @ref="_editButton" type="button" class="quiet-button" aria-label="Edit win @Number" disabled="@Busy" @onclick="StartEdit">Edit</button>
+                <button @ref="_deleteButton" type="button" class="quiet-button" aria-label="Delete win @Number" disabled="@Busy" @onclick="StartDelete">Delete</button>
+            </div>
+        }
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired] public Win Win { get; set; } = default!;
+    [Parameter] public int Number { get; set; }
+    [Parameter] public bool Animate { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
+    [Parameter] public EventCallback<Guid> OnDelete { get; set; }
+
+    private bool _editing;
+    private bool _confirming;
+    private string _description = "";
+    private string? _editError;
+    private ElementReference _editInput;
+    private ElementReference _editButton;
+    private ElementReference _deleteButton;
+    private ElementReference _confirmButton;
+    private bool _focusAction;
+    private bool _returnToDelete;
+
+
+    private void StartEdit()
+    {
+        _description = Win.Description;
+        _editing = true;
+        _focusAction = true;
+    }
+
+    private void StartDelete()
+    {
+        _confirming = true;
+        _focusAction = true;
+    }
+
+    private void Close()
+    {
+        _returnToDelete = _confirming;
+        _editError = null;
+        _focusAction = true;
+        _editing = false;
+        _confirming = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Busy)
+            return;
+
+        try
+        {
+            _description = WinService.Validate(_description);
+            _editError = null;
+        }
+        catch (ArgumentException ex)
+        {
+            _editError = ex.Message;
+            _focusAction = true;
+            return;
+        }
+
+        if (await OnEdit((Win.Id, _description)))
+            Close();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusAction || Busy)
+            return;
+
+        _focusAction = false;
+        var target = _editing ? _editInput :
+            _confirming ? _confirmButton :
+            _returnToDelete ? _deleteButton : _editButton;
+        try
+        {
+            await target.FocusAsync(preventScroll: true);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private Task DeleteAsync() => Busy ? Task.CompletedTask : OnDelete.InvokeAsync(Win.Id);
+}

@@ -1,0 +1,181 @@
+@page "/"
+@rendermode InteractiveServer
+@using WinStack.Services
+@inject WinService Wins
+@inject ILogger<Home> Logger
+
+<PageTitle>WinStack — A personal accomplishment tracker</PageTitle>
+
+<header class="site-header">
+    <div class="header-inner">
+        <div class="wordmark"><span class="brand-mark" aria-hidden="true"></span>WinStack</div>
+        <span class="header-note">Personal accomplishment tracker</span>
+    </div>
+</header>
+
+<main class="workspace">
+    <section class="record-panel" aria-labelledby="page-title">
+        <h1 id="page-title">Measure<br class="wide-break" /> accomplishments.</h1>
+        <p class="tagline">No goals. No streaks. Just wins.</p>
+
+        <WinCounter Total="_total" />
+        <WinInput OnCreate="CreateAsync" Disabled="@(!RendererInfo.IsInteractive || _busy || _needsRefresh || _total is null)" />
+    </section>
+
+    <section class="stack-panel" aria-labelledby="stack-title">
+        <div class="stack-heading">
+            <h2 id="stack-title">Your stack</h2>
+            @if (_total > 0)
+            {
+                <span>Newest first</span>
+            }
+        </div>
+        @if (_error is not null)
+        {
+            <div class="feedback" role="alert">
+                <p>@_error</p>
+                @if (_needsRefresh)
+                {
+                    <button type="button" class="quiet-button" disabled="@_busy" @onclick="RefreshAsync">Reload stack</button>
+                }
+            </div>
+        }
+        @if (_total is null)
+        {
+            @if (_error is null)
+            {
+                <p class="empty-state" role="status">Loading your stack…</p>
+            }
+        }
+        else
+        {
+            <WinStackView Wins="_wins" Total="_total.Value" AnimatedId="_animatedId"
+                          Busy="@(!RendererInfo.IsInteractive || _busy || _needsRefresh)" LoadingOlder="_loadingOlder"
+                          OnEdit="EditAsync" OnDelete="DeleteAsync" OnLoadOlder="LoadOlderAsync" />
+        }
+    </section>
+</main>
+
+@code {
+    private List<Win> _wins = [];
+    private int? _total;
+    private Guid? _animatedId;
+    private bool _busy;
+    private bool _needsRefresh;
+    private bool _loadingOlder;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private Task RefreshAsync() => RunAsync(ReloadWindowAsync, "Could not load your stack.", refreshFailed: true);
+
+    private async Task ReloadWindowAsync()
+    {
+        var window = await Wins.ReadAsync(Math.Max(WinService.PageSize, _wins.Count));
+        _wins = window.Wins;
+        _total = window.Total;
+        _needsRefresh = false;
+    }
+
+    private async Task<bool> CreateAsync(string description)
+    {
+        if (_needsRefresh)
+            return false;
+
+        var saved = false;
+        await RunAsync(async () =>
+        {
+            var win = await Wins.CreateAsync(description);
+            saved = true;
+            _animatedId = win.Id;
+            await RefreshAfterSaveAsync();
+        }, "Could not save your win.");
+        return saved;
+    }
+
+    private async Task<bool> EditAsync((Guid Id, string Description) edit)
+    {
+        var saved = false;
+        await RunAsync(async () =>
+        {
+            saved = await Wins.EditAsync(edit.Id, edit.Description);
+            if (!saved)
+                _error = "This win was already removed.";
+            await RefreshAfterSaveAsync();
+        }, "Could not update your win.");
+        return saved;
+    }
+
+    private Task DeleteAsync(Guid id) => RunAsync(async () =>
+    {
+        if (!await Wins.DeleteAsync(id))
+            _error = "This win was already removed.";
+        await RefreshAfterSaveAsync();
+    }, "Could not delete your win.");
+
+    private async Task RefreshAfterSaveAsync()
+    {
+        try
+        {
+            await ReloadWindowAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not refresh the saved stack");
+            _needsRefresh = true;
+            _error = "Your change was saved. Reload the stack to see it.";
+        }
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        if (_busy || _needsRefresh || _wins.Count == 0)
+            return;
+
+        _loadingOlder = true;
+        try
+        {
+            await RunAsync(async () =>
+            {
+                var older = await Wins.ReadOlderAsync(_wins[^1]);
+                if (older.Count == 0)
+                    await ReloadWindowAsync();
+                else
+                    _wins.AddRange(older);
+            }, "Could not load older wins.");
+        }
+        finally
+        {
+            _loadingOlder = false;
+        }
+    }
+
+    private async Task RunAsync(Func<Task> action, string failureMessage, bool refreshFailed = false)
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            await action();
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "{FailureMessage}", failureMessage);
+            _error = failureMessage;
+            _needsRefresh |= refreshFailed;
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+}

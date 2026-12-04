@@ -1,0 +1,74 @@
+<form class="win-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+    <label for="win-description">Record a win</label>
+    <div class="form-row">
+        <input @ref="_input" id="win-description" type="text" maxlength="@Win.MaxDescriptionLength"
+               placeholder="What did you accomplish?" autocomplete="off"
+               readonly="@_submitting" @bind="_description" @bind:event="oninput"
+               aria-describedby="@(_error is null ? null : "win-input-error")"
+               aria-invalid="@(_error is null ? null : "true")" />
+        <button type="submit" class="primary-button" disabled="@(Disabled || _submitting)">
+            <span aria-hidden="true">+</span> Stack a win
+        </button>
+    </div>
+    @if (_error is not null)
+    {
+        <p class="feedback" id="win-input-error" role="alert">@_error</p>
+    }
+</form>
+
+@code {
+    [Parameter, EditorRequired] public Func<string, Task<bool>> OnCreate { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+
+    private string _description = "";
+    private string? _error;
+    private bool _submitting;
+    private bool _refocus;
+    private ElementReference _input;
+
+    private async Task SubmitAsync()
+    {
+        if (Disabled || _submitting)
+            return;
+
+        string trimmed;
+        try
+        {
+            trimmed = WinStack.Services.WinService.Validate(_description);
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+            _refocus = true;
+            return;
+        }
+
+        _error = null;
+        _submitting = true;
+        try
+        {
+            if (await OnCreate(trimmed))
+                _description = "";
+        }
+        finally
+        {
+            _submitting = false;
+            _refocus = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_refocus)
+            return;
+
+        _refocus = false;
+        try
+        {
+            await _input.FocusAsync(preventScroll: true);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

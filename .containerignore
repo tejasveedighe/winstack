@@ -1,0 +1,8 @@
+.git
+.agents
+.aws
+.codex
+**/bin
+**/obj
+**/data
+**/TestResults

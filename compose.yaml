@@ -1,0 +1,13 @@
+services:
+  winstack:
+    build:
+      context: .
+      dockerfile: Containerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - winstack-data:/data
+    restart: unless-stopped
+
+volumes:
+  winstack-data:

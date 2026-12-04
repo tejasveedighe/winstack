@@ -1,0 +1,8 @@
+<div class="counter" role="status">
+    <span class="counter-number">@(Total?.ToString("N0") ?? "—")</span>
+    <span class="counter-label">Wins accumulated</span>
+</div>
+
+@code {
+    [Parameter] public int? Total { get; set; }
+}

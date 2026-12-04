@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="WinStack.Tests/WinStack.Tests.csproj" />
+  <Project Path="WinStack/WinStack.csproj" />
+</Solution>
