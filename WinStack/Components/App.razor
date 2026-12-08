@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -9,14 +9,18 @@
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["WinStack.styles.css"]" />
     <ImportMap />
-    <HeadOutlet />
+    <HeadOutlet @rendermode="@renderMode" />
 </head>
 
 <body>
-    <Routes />
+    <Routes @rendermode="@renderMode" />
     <ReconnectModal />
     <script type="module" src="@Assets["local-time.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
 </html>
+
+@code {
+    IComponentRenderMode renderMode = InteractiveServer;
+  }

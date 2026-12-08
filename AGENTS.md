@@ -19,3 +19,9 @@ No test framework, naming convention, or coverage threshold is visible in this w
 ## Commits and Pull Requests
 
 Git history is unavailable in this workspace, so a project-specific commit format could not be verified. Use a short, descriptive subject such as `Document local setup`. In the pull request, describe the change and its purpose, list the checks you ran, link any relevant issue, and include screenshots when they help reviewers assess a visible change.
+
+## Blazor Assets in Container Builds
+
+Copy the full `WinStack/` project into the build stage before running `dotnet restore`. On .NET 10, restoring with only the project file can omit `Microsoft.AspNetCore.App.Internal.Assets` because the SDK has not seen the `.razor` files. Publishing with `--no-restore` then reuses that incomplete dependency graph. The page renders, but `/_framework/blazor.web.js` returns 404 and Add, Edit, and Delete stay disabled.
+
+After changing the build stage, check that the publish output contains `wwwroot/_framework/blazor.web.js` and that the running container serves the script with HTTP 200. See [ASP.NET Core issue #69341](https://github.com/dotnet/aspnetcore/issues/69341).

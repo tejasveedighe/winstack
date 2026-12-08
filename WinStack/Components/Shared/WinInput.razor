@@ -3,7 +3,7 @@
     <div class="form-row">
         <input @ref="_input" id="win-description" type="text" maxlength="@Win.MaxDescriptionLength"
                placeholder="What did you accomplish?" autocomplete="off"
-               readonly="@_submitting" @bind="_description" @bind:event="oninput"
+               readonly="@(Disabled || _submitting)" @bind="_description" @bind:event="oninput"
                aria-describedby="@(_error is null ? null : "win-input-error")"
                aria-invalid="@(_error is null ? null : "true")" />
         <button type="submit" class="primary-button" disabled="@(Disabled || _submitting)">

@@ -43,7 +43,7 @@ Open `http://localhost:8080`. The named volume mounts at `/data` and survives co
 
 ```sh
 podman build -t winstack -f Containerfile .
-podman run -d --name winstack -p 127.0.0.1:8080:8080 -v winstack-data:/data winstack
+podman run -d --name winstack -p 127.0.0.1:8080:8080 -v winstack-data:/data -v winstack-logs:/logs winstack
 ```
 
 WinStack has no authentication. Keep the listener on localhost or put it behind a private access layer. A reverse proxy should support WebSockets for the Blazor connection.
@@ -53,3 +53,13 @@ WinStack has no authentication. Keep the listener on localhost or put it behind 
 The xUnit tests use fresh SQLite files and apply the checked-in EF Core migration. They cover validation, ordering, edits, deletes, totals, reopening the database, and loading older wins across timestamp ties.
 
 For a browser smoke test, start with an empty storage directory. Confirm the foundation message, press Enter on a valid entry, and check that the first block appears and focus returns to the empty input. At a viewport around 375 pixels wide, verify that the form and stack fit without horizontal scrolling. Restart against the same storage directory and confirm the win remains.
+
+### Diagnose container requests
+
+Open the app directly at `http://localhost:8080` and check that `/_framework/blazor.web.js` returns HTTP 200. Adding, editing and deleting wins requires a Blazor connection. If it works directly and fails through a reverse proxy, check that the proxy forwards the script URL and `/_blazor` requests, including WebSocket upgrades.
+
+The container writes application output to `/logs/winstack.log`. Mount a named volume at `/logs` to retain it across container replacements. Read the file with `podman exec winstack-app tail -n 100 /logs/winstack.log`. The file is appended across restarts and does not rotate automatically.
+
+## IIS release logs
+
+A Release publish applies `WinStack/web.Release.config` to the base `web.config` and enables ASP.NET Core Module stdout logging under `logs/stdout_*.log`. Grant the IIS application pool identity write access to the deployed logs directory.
