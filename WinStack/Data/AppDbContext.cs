@@ -11,15 +11,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<RegularWin>().Property(x => x.Description)
-            .IsRequired().HasMaxLength(Win.MaxDescriptionLength);
+        var regularWin = modelBuilder.Entity<RegularWin>();
+        regularWin.HasQueryFilter(win => !win.Deleted)
+            .Property(x => x.Description)
+            .IsRequired()
+            .HasMaxLength(Win.MaxDescriptionLength);
+        regularWin.Property(x => x.UpdatedAt)
+            .HasConversion(
+                value => value,
+                value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
+            );
 
         var win = modelBuilder.Entity<Win>();
+        win.HasQueryFilter(win => !win.Deleted);
         win.Property(x => x.Description).IsRequired().HasMaxLength(Win.MaxDescriptionLength);
-        win.Property(x => x.CreatedAt).HasConversion(
-            value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
-        win.Property(x => x.UpdatedAt).HasConversion(
-            value => value, value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null);
+        win.Property(x => x.CreatedAt)
+            .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+        win.Property(x => x.UpdatedAt)
+            .HasConversion(
+                value => value,
+                value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
+            );
         win.HasIndex(x => new { x.CreatedAt, x.Id }).IsDescending(true, true);
     }
 }

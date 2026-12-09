@@ -47,7 +47,8 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Equal("Read the newspaper", stored.Description);
         Assert.Equal(_clock.GetUtcNow().UtcDateTime, stored.CreatedAt);
         Assert.Equal(DateTimeKind.Utc, stored.CreatedAt.Kind);
-        Assert.Null(stored.UpdatedAt);
+        Assert.Equal(stored.CreatedAt, stored.UpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, stored.UpdatedAt!.Value.Kind);
     }
 
     [Theory]
@@ -90,13 +91,29 @@ public sealed class WinServiceTests : IAsyncLifetime
 
         var reopened = new WinService(new TestFactory(DatabasePath), _clock);
         var template = Assert.Single(await reopened.ReadRegularWinsAsync());
+        Assert.Equal(_clock.GetUtcNow().UtcDateTime, template.UpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, template.UpdatedAt!.Value.Kind);
         var first = Assert.IsType<Win>(await reopened.LogRegularWinAsync(template.Id));
         _clock.Advance();
         var second = Assert.IsType<Win>(await reopened.LogRegularWinAsync(template.Id));
+        Assert.Equal(second.CreatedAt, second.UpdatedAt);
+        Assert.Equal(template.UpdatedAt, Assert.Single(await reopened.ReadRegularWinsAsync()).UpdatedAt);
 
+        _clock.Advance();
+        var deletedAt = _clock.GetUtcNow().UtcDateTime;
+        await reopened.DeleteRegularWinAsync(template.Id);
+        _clock.Advance();
         await reopened.DeleteRegularWinAsync(template.Id);
         Assert.Empty(await _service.ReadRegularWinsAsync());
         Assert.Null(await _service.LogRegularWinAsync(template.Id));
+        Assert.False(await _service.SetRegularWinColorAsync(template.Id, "Blue"));
+
+        await using var db = _factory.CreateDbContext();
+        var deleted = await db.RegularWins.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal(template.Id, deleted.Id);
+        Assert.True(deleted.Deleted);
+        Assert.Equal(deletedAt, deleted.UpdatedAt);
+        Assert.Null(deleted.Color);
 
         var history = await _service.ReadAsync(2);
         Assert.Equal(2, history.Total);
@@ -116,7 +133,12 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Null(Assert.IsType<Win>(await reopened.LogRegularWinAsync(uncoloredTemplate.Id)).Color);
 
         await Assert.ThrowsAsync<ArgumentException>(() => reopened.SetRegularWinColorAsync(template.Id, "unknown"));
+        _clock.Advance();
         Assert.True(await reopened.SetRegularWinColorAsync(template.Id, "Pink"));
+        Assert.Equal(
+            _clock.GetUtcNow().UtcDateTime,
+            (await reopened.ReadRegularWinsAsync()).Single(win => win.Id == template.Id).UpdatedAt
+        );
         Assert.Equal("Pink", Assert.IsType<Win>(await _service.LogRegularWinAsync(template.Id)).Color);
 
         Assert.True(await reopened.SetRegularWinColorAsync(template.Id, null));
@@ -135,8 +157,11 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Equal("Read a book", saved.Description);
         Assert.Equal("#123aBC", saved.Color);
         Assert.Equal("#123abc", WinPalette.GetHex(saved.Color));
+        _clock.Advance();
         Assert.True(await _service.SetColorAsync(win.Id, "#ffffff"));
-        Assert.Equal("#ffffff", Assert.Single((await _service.ReadAsync(1)).Wins).Color);
+        var recolored = Assert.Single((await _service.ReadAsync(1)).Wins);
+        Assert.Equal("#ffffff", recolored.Color);
+        Assert.Equal(_clock.GetUtcNow().UtcDateTime, recolored.UpdatedAt);
     }
 
     [Theory]
@@ -187,11 +212,22 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Equal(_clock.GetUtcNow().UtcDateTime, wins[1].UpdatedAt!.Value);
         Assert.Equal(DateTimeKind.Utc, wins[1].UpdatedAt!.Value.Kind);
 
+        var deletedAt = _clock.GetUtcNow().UtcDateTime;
         Assert.True(await _service.DeleteAsync(next.Id));
+        _clock.Advance();
         Assert.False(await _service.DeleteAsync(next.Id));
+        Assert.False(await _service.EditAsync(next.Id, "Changed after deletion"));
+        Assert.False(await _service.SetColorAsync(next.Id, "Blue"));
         var window = await _service.ReadAsync(WinService.PageSize);
         Assert.Equal(1, window.Total);
         Assert.Equal(first.Id, Assert.Single(window.Wins).Id);
+
+        await using var db = _factory.CreateDbContext();
+        var deleted = await db.Wins.IgnoreQueryFilters().SingleAsync(win => win.Id == next.Id);
+        Assert.True(deleted.Deleted);
+        Assert.Equal(deletedAt, deleted.UpdatedAt);
+        Assert.Equal(next.Description, deleted.Description);
+        Assert.Null(deleted.Color);
     }
 
     [Fact]
@@ -216,14 +252,19 @@ public sealed class WinServiceTests : IAsyncLifetime
             ids.Add((await _service.CreateAsync($"Win {i}")).Id);
 
         var first = await _service.ReadAsync(WinService.PageSize);
+        var deletedId = ids.OrderDescending().ElementAt(WinService.PageSize);
+        Assert.True(await _service.DeleteAsync(deletedId));
         var second = await _service.ReadOlderAsync(first.Wins[^1]);
         var third = await _service.ReadOlderAsync(second[^1]);
 
-        Assert.Equal(ids.Count, first.Total);
+        Assert.Equal(ids.Count - 1, (await _service.ReadAsync(1)).Total);
         Assert.Equal(WinService.PageSize, first.Wins.Count);
         Assert.Equal(WinService.PageSize, second.Count);
-        Assert.Equal(5, third.Count);
-        Assert.Equal(ids.OrderDescending(), first.Wins.Concat(second).Concat(third).Select(win => win.Id));
+        Assert.Equal(4, third.Count);
+        Assert.Equal(
+            ids.Where(id => id != deletedId).OrderDescending(),
+            first.Wins.Concat(second).Concat(third).Select(win => win.Id)
+        );
         Assert.Empty(await _service.ReadOlderAsync(third[^1]));
     }
 

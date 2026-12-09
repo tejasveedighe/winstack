@@ -2,7 +2,20 @@
 
 ## Project Structure
 
-WinStack is a single-user accomplishment tracker built with .NET 10, Blazor Interactive Server, EF Core, and SQLite. The solution is `WinStack.slnx`. Find UI code in `WinStack/Components/`, static assets in `WinStack/wwwroot/`, application logic in `WinStack/Services/`, migrations in `WinStack/Data/Migrations/`, and xUnit tests in `WinStack.Tests/`. The root `Containerfile` builds the app and test images. `deploy-pod.sh` runs the native Podman deployment, and `compose.yaml` defines the Compose workflow.
+WinStack is a single-user accomplishment tracker built with .NET 10, Blazor Interactive Server, EF Core, and SQLite. The solution is `WinStack.slnx`. Find UI code in `WinStack/Components/`, static assets in `WinStack/wwwroot/`, application logic in `WinStack/Services/`, migrations in `WinStack/Migrations/`, and xUnit tests in `WinStack.Tests/`. The root `Containerfile` builds the app and test images. `deploy-pod.sh` runs the native Podman deployment, and `compose.yaml` defines the Compose workflow.
+
+## Application Behavior
+
+- `Home.razor` coordinates the Add Win dialog, the pending tile, and stack refreshes. `WinStackView.razor` shows “Add your first win!” at zero wins and renders the foundation when the first win is pending. `wwwroot/js/stack-animation.js` handles the drop, ripple, and rebound. Use the README browser smoke test to check the impact-timed count, keyboard focus, narrow viewports, and reduced motion.
+- The Regular Wins page manages reusable presets. Choosing a preset in the Add Win dialog fills the description and optional color, which the user can override. Tile menus support editing, recoloring, and deleting.
+- `WinService` orders wins by descending `CreatedAt` and `Id` and uses both fields as the cursor for older wins. Stack numbers reflect positions among visible wins. Timestamps use UTC in storage and the browser displays local time.
+- `Win` and `RegularWin` inherit `Deleted` and nullable `UpdatedAt` from `BaseEntity`. Creation and successful edits, color changes, and soft deletions set `UpdatedAt` where applicable. EF Core query filters exclude deleted rows from normal reads, counts, pagination, and updates. Removing a preset preserves wins already created from it. Logging a preset through `WinService` reads the active preset and inserts the win in one transaction.
+
+## SQLite and EF Core Migrations
+
+`Program.cs` resolves `Storage__Directory` from the content root when the path is relative, creates the directory, and applies EF Core migrations on startup to `winstack.db`. Generate future migrations with `dotnet ef migrations add DescribeYourChange --project WinStack --output-dir Migrations`.
+
+The working tree replaces the original migration chain with a new `Init` baseline and follow-up migrations for the soft-delete default and `RegularWin.UpdatedAt`. The new baseline creates `Wins` and `RegularWins` directly. An existing database with the old migration IDs can hit a table-already-exists error when startup tries to apply the new baseline. Before deploying this chain against existing data, back up the database and verify an upgrade path on a copy. Fresh SQLite service tests cover timestamp updates, retained rows after soft deletion, and exclusion from totals and pagination.
 
 ## Build Workflow and Proof of Work
 
@@ -30,3 +43,11 @@ When changing the deploy script or test gate, run `bash -n deploy-pod.sh` and ve
 Copy the full `WinStack/` project into the build stage before running `dotnet restore`. On .NET 10, restoring with only the project file can omit `Microsoft.AspNetCore.App.Internal.Assets` because the SDK has not seen the `.razor` files. Publishing with `--no-restore` then reuses that incomplete dependency graph. The page renders, but `/_framework/blazor.web.js` returns 404 and Add, Edit, and Delete stay disabled.
 
 After changing the build stage, check that the publish output contains `wwwroot/_framework/blazor.web.js` and that the running container serves the script with HTTP 200. See [ASP.NET Core issue #69341](https://github.com/dotnet/aspnetcore/issues/69341).
+
+## Change and Conversation History
+
+- `2007d58` introduced Blazor Interactive Server, SQLite persistence, the xUnit service suite, and the container build.
+- `91d1a9d` fixed the missing Blazor script by copying the full project before restore. It also documented proxy diagnostics and added persistent container logs and IIS Release stdout logging.
+- `46b67da` added the stack drop flow, Add Win dialog, Regular Wins presets, palette and custom colors, tile menus, and persisted test reports for the native Podman and Compose workflows.
+- The current uncommitted work adds the first-win prompt and pending foundation, soft deletion and UTC update timestamps, the replacement migration chain, and service test coverage for these persistence changes. The README describes soft deletion and the revised browser smoke test. Smaller changes include a named database filename constant and a collection expression for the existing palette. The README migration command still points to the previous output directory.
+- In the visible conversation, the user supplied the repository guidelines and asked to update `AGENTS.md` with all changes and the chat history. This record summarizes that conversation and uses Git history and the working tree for the earlier project changes.

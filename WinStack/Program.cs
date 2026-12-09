@@ -12,9 +12,11 @@ var directory = Path.GetFullPath(
 );
 Directory.CreateDirectory(directory);
 
+const string databaseName = "winstack.db";
+
 var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
 {
-    DataSource = Path.Combine(directory, "winstack.db"),
+    DataSource = Path.Combine(directory, databaseName),
 }.ToString();
 
 builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite(connectionString));

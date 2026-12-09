@@ -33,7 +33,8 @@
         }
         @if (_total is { } total)
         {
-            <WinStackView Wins="_wins" Total="total" Busy="@(!RendererInfo.IsInteractive || _busy || _needsRefresh)"
+            <WinStackView Wins="_wins" Total="total" HasPendingWin="@(_pending is not null)"
+                          Busy="@(!RendererInfo.IsInteractive || _busy || _needsRefresh)"
                           LoadingOlder="_loadingOlder" OnEdit="EditAsync" OnSetColor="SetColorAsync"
                           OnDelete="DeleteAsync" OnLoadOlder="LoadOlderAsync" />
         }

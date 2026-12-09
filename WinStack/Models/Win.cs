@@ -1,6 +1,6 @@
 namespace WinStack.Models;
 
-public sealed class Win
+public sealed class Win : BaseEntity
 {
     public const int MaxDescriptionLength = 500;
 
@@ -8,5 +8,4 @@ public sealed class Win
     public required string Description { get; set; }
     public string? Color { get; set; }
     public DateTime CreatedAt { get; init; }
-    public DateTime? UpdatedAt { get; set; }
 }

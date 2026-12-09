@@ -11,7 +11,14 @@
             }
         </ol>
     }
-    <div class="foundation win-stack-foundation" aria-hidden="true"></div>
+    @if (Total == 0 && !HasPendingWin)
+    {
+        <p class="empty-state">Add your first win!</p>
+    }
+    else
+    {
+        <div class="foundation win-stack-foundation" aria-hidden="true"></div>
+    }
     @if (Wins.Count < Total)
     {
         <div class="older-row">
@@ -25,6 +32,7 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<Win> Wins { get; set; } = [];
     [Parameter] public int Total { get; set; }
+    [Parameter] public bool HasPendingWin { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool LoadingOlder { get; set; }
     [Parameter, EditorRequired] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;

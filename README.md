@@ -83,7 +83,9 @@ The test command exits nonzero if tests fail. The `winstack-test-results` volume
 
 Use **Regular Wins** in the navigation to manage presets. A preset can carry a default color. In **Add Win**, select the preset to fill the description and color, then adjust either before saving. Use the overflow button on a tile to edit it, change its color, or delete it. The color picker includes swatches, a custom color input, and a default option.
 
-For a browser smoke test, start with an empty storage directory and check the foundation and zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the modal closes before the tile drops onto the foundation and that the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering.
+Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
+
+For a browser smoke test, start with an empty storage directory and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering.
 
 At a viewport around 375 pixels wide, check that the dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
 

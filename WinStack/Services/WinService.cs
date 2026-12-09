@@ -13,7 +13,9 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
     public async Task<WinWindow> ReadAsync(int limit)
     {
         await using var db = await factory.CreateDbContextAsync();
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable
+        );
         var total = await db.Wins.CountAsync();
         var wins = await Ordered(db, null).Take(limit).ToListAsync();
         await transaction.CommitAsync();
@@ -31,8 +33,10 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         var wins = db.Wins.AsNoTracking();
         if (before is not null)
         {
-            wins = wins.Where(win => win.CreatedAt < before.CreatedAt ||
-                (win.CreatedAt == before.CreatedAt && win.Id.CompareTo(before.Id) < 0));
+            wins = wins.Where(win =>
+                win.CreatedAt < before.CreatedAt
+                || (win.CreatedAt == before.CreatedAt && win.Id.CompareTo(before.Id) < 0)
+            );
         }
 
         return wins.OrderByDescending(win => win.CreatedAt).ThenByDescending(win => win.Id);
@@ -47,12 +51,14 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
 
     private async Task<Win> CreateAsync(AppDbContext db, string description, string? color)
     {
+        var now = clock.GetUtcNow().UtcDateTime;
         var win = new Win
         {
             Id = Guid.CreateVersion7(),
             Description = Validate(description),
             Color = color,
-            CreatedAt = clock.GetUtcNow().UtcDateTime
+            CreatedAt = now,
+            UpdatedAt = now,
         };
 
         db.Wins.Add(win);
@@ -73,7 +79,8 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         {
             Id = Guid.CreateVersion7(),
             Description = Validate(description),
-            Color = color
+            Color = color,
+            UpdatedAt = clock.GetUtcNow().UtcDateTime,
         };
         await using var db = await factory.CreateDbContextAsync();
         db.RegularWins.Add(win);
@@ -84,22 +91,43 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
     public async Task<Win?> LogRegularWinAsync(Guid id)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var template = await db.RegularWins.FindAsync(id);
-        return template is null ? null : await CreateAsync(db, template.Description, template.Color);
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable
+        );
+        var template = await db.RegularWins.SingleOrDefaultAsync(item => item.Id == id);
+        if (template is null)
+            return null;
+
+        var win = await CreateAsync(db, template.Description, template.Color);
+        await transaction.CommitAsync();
+        return win;
     }
 
     public async Task<bool> SetRegularWinColorAsync(Guid id, string? color)
     {
         ValidateColor(color);
         await using var db = await factory.CreateDbContextAsync();
-        return await db.RegularWins.Where(win => win.Id == id)
-            .ExecuteUpdateAsync(update => update.SetProperty(win => win.Color, color)) != 0;
+        var updatedAt = clock.GetUtcNow().UtcDateTime;
+        return await db
+                .RegularWins.Where(win => win.Id == id)
+                .ExecuteUpdateAsync(update =>
+                    update
+                        .SetProperty(win => win.Color, color)
+                        .SetProperty(win => win.UpdatedAt, updatedAt)
+                ) != 0;
     }
 
     public async Task DeleteRegularWinAsync(Guid id)
     {
         await using var db = await factory.CreateDbContextAsync();
-        await db.RegularWins.Where(win => win.Id == id).ExecuteDeleteAsync();
+        var updatedAt = clock.GetUtcNow().UtcDateTime;
+        await db
+            .RegularWins.Where(win => win.Id == id)
+            .ExecuteUpdateAsync(update =>
+                update
+                    .SetProperty(win => win.Deleted, true)
+                    .SetProperty(win => win.UpdatedAt, updatedAt)
+            );
     }
 
     public async Task<bool> EditAsync(Guid id, string description)
@@ -107,9 +135,13 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         var trimmed = Validate(description);
         await using var db = await factory.CreateDbContextAsync();
         var updatedAt = clock.GetUtcNow().UtcDateTime;
-        return await db.Wins.Where(win => win.Id == id).ExecuteUpdateAsync(update => update
-            .SetProperty(win => win.Description, trimmed)
-            .SetProperty(win => win.UpdatedAt, updatedAt)) != 0;
+        return await db
+                .Wins.Where(win => win.Id == id)
+                .ExecuteUpdateAsync(update =>
+                    update
+                        .SetProperty(win => win.Description, trimmed)
+                        .SetProperty(win => win.UpdatedAt, updatedAt)
+                ) != 0;
     }
 
     public async Task<bool> SetColorAsync(Guid id, string? color)
@@ -117,15 +149,26 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         ValidateColor(color);
         await using var db = await factory.CreateDbContextAsync();
         var updatedAt = clock.GetUtcNow().UtcDateTime;
-        return await db.Wins.Where(win => win.Id == id).ExecuteUpdateAsync(update => update
-            .SetProperty(win => win.Color, color)
-            .SetProperty(win => win.UpdatedAt, updatedAt)) != 0;
+        return await db
+                .Wins.Where(win => win.Id == id)
+                .ExecuteUpdateAsync(update =>
+                    update
+                        .SetProperty(win => win.Color, color)
+                        .SetProperty(win => win.UpdatedAt, updatedAt)
+                ) != 0;
     }
 
     public async Task<bool> DeleteAsync(Guid id)
     {
         await using var db = await factory.CreateDbContextAsync();
-        return await db.Wins.Where(win => win.Id == id).ExecuteDeleteAsync() != 0;
+        var updatedAt = clock.GetUtcNow().UtcDateTime;
+        return await db
+                .Wins.Where(win => win.Id == id)
+                .ExecuteUpdateAsync(update =>
+                    update
+                        .SetProperty(win => win.Deleted, true)
+                        .SetProperty(win => win.UpdatedAt, updatedAt)
+                ) != 0;
     }
 
     private static void ValidateColor(string? color)
@@ -140,7 +183,9 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         if (trimmed.Length == 0)
             throw new ArgumentException("Enter an accomplishment.");
         if (trimmed.Length > Win.MaxDescriptionLength)
-            throw new ArgumentException($"Keep your win to {Win.MaxDescriptionLength} characters or fewer.");
+            throw new ArgumentException(
+                $"Keep your win to {Win.MaxDescriptionLength} characters or fewer."
+            );
         return trimmed;
     }
 }
