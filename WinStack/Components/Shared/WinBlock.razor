@@ -1,26 +1,20 @@
-@using System.Globalization
 @using WinStack.Services
 
-<li class="win-block @(Animate ? "settling" : "")">
-    <div class="block-meta">
-        <span class="win-number">#@Number</span>
-        <time datetime="@Win.CreatedAt.ToString("O", CultureInfo.InvariantCulture)">
-            <win-local-time>@Win.CreatedAt.ToString("MMM d, yyyy · h:mm tt 'UTC'", CultureInfo.InvariantCulture)</win-local-time>
-        </time>
-    </div>
+<li class="win-block win-tile" style="@WinPalette.TileStyle(Win.Color)">
+    <WinTileDetails Number="Number" CreatedAt="Win.CreatedAt" />
 
     @if (_editing)
     {
         <form class="edit-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <input @ref="_editInput" aria-label="Edit win description" aria-invalid="@(_editError is null ? null : "true")" maxlength="@Models.Win.MaxDescriptionLength"
+            <input class="form-control" @ref="_editInput" aria-label="Edit win description" aria-invalid="@(_editError is null ? null : "true")" maxlength="@Models.Win.MaxDescriptionLength"
                    @bind="_description" @bind:event="oninput" />
             @if (_editError is not null)
             {
                 <p class="feedback" role="alert">@_editError</p>
             }
             <div class="block-actions">
-                <button class="quiet-button" type="submit" disabled="@Busy">Save</button>
-                <button class="quiet-button" type="button" disabled="@Busy" @onclick="Close">Cancel</button>
+                <button class="btn btn-sm btn-outline-light" type="submit" disabled="@Busy">Save</button>
+                <button class="btn btn-sm btn-outline-light" type="button" disabled="@Busy" @onclick="Close">Cancel</button>
             </div>
         </form>
     }
@@ -32,17 +26,29 @@
             <div class="confirm-row">
                 <span>Delete this win?</span>
                 <div class="block-actions">
-                    <button @ref="_confirmButton" type="button" class="quiet-button danger" disabled="@Busy" @onclick="DeleteAsync">Confirm delete</button>
-                    <button type="button" class="quiet-button" disabled="@Busy" @onclick="Close">Cancel</button>
+                    <button @ref="_confirmButton" type="button" class="btn btn-sm btn-outline-danger" disabled="@Busy" @onclick="DeleteAsync">Confirm delete</button>
+                    <button type="button" class="btn btn-sm btn-outline-light" disabled="@Busy" @onclick="Close">Cancel</button>
                 </div>
             </div>
         }
         else
         {
-            <div class="block-actions management">
-                <button @ref="_editButton" type="button" class="quiet-button" aria-label="Edit win @Number" disabled="@Busy" @onclick="StartEdit">Edit</button>
-                <button @ref="_deleteButton" type="button" class="quiet-button" aria-label="Delete win @Number" disabled="@Busy" @onclick="StartDelete">Delete</button>
+            <div class="win-tile-menu">
+                <button @ref="_menuButton" type="button" class="btn win-tile-menu-toggle" data-bs-toggle="menu" data-bs-placement="bottom-end"
+                        aria-label="Actions for win @Number" aria-expanded="false" disabled="@Busy">⋯</button>
+                <ul class="menu">
+                    <li><button type="button" class="menu-item" @onclick="StartEdit">Edit</button></li>
+                    <li><button type="button" class="menu-item" @onclick="StartColor">Change color</button></li>
+                    <li><button type="button" class="menu-item" @onclick="StartDelete">Delete</button></li>
+                </ul>
             </div>
+            @if (_changingColor)
+            {
+                <div @ref="_colorPanel" tabindex="-1" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    <WinColorOptions Id="@($"color-{Win.Id}")" Color="@Win.Color" Disabled="Busy" OnSelect="SetColorAsync" />
+                    <button type="button" class="btn btn-sm btn-outline-light" disabled="@Busy" @onclick="Close">Done</button>
+                </div>
+            }
         }
     }
 </li>
@@ -50,9 +56,9 @@
 @code {
     [Parameter, EditorRequired] public Win Win { get; set; } = default!;
     [Parameter] public int Number { get; set; }
-    [Parameter] public bool Animate { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter, EditorRequired] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<(Guid Id, string? Color), Task<bool>> OnSetColor { get; set; } = default!;
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
 
     private bool _editing;
@@ -60,15 +66,15 @@
     private string _description = "";
     private string? _editError;
     private ElementReference _editInput;
-    private ElementReference _editButton;
-    private ElementReference _deleteButton;
+    private ElementReference _menuButton;
+    private bool _changingColor;
+    private ElementReference _colorPanel;
     private ElementReference _confirmButton;
     private bool _focusAction;
-    private bool _returnToDelete;
-
 
     private void StartEdit()
     {
+        _changingColor = false;
         _description = Win.Description;
         _editing = true;
         _focusAction = true;
@@ -76,18 +82,27 @@
 
     private void StartDelete()
     {
+        _changingColor = false;
         _confirming = true;
         _focusAction = true;
     }
 
     private void Close()
     {
-        _returnToDelete = _confirming;
+        _changingColor = false;
         _editError = null;
         _focusAction = true;
         _editing = false;
         _confirming = false;
     }
+
+    private void StartColor()
+    {
+        _changingColor = true;
+        _focusAction = true;
+    }
+
+    private Task SetColorAsync(string? color) => OnSetColor((Win.Id, color));
 
     private async Task SaveAsync()
     {
@@ -118,7 +133,7 @@
         _focusAction = false;
         var target = _editing ? _editInput :
             _confirming ? _confirmButton :
-            _returnToDelete ? _deleteButton : _editButton;
+            _changingColor ? _colorPanel : _menuButton;
         try
         {
             await target.FocusAsync(preventScroll: true);

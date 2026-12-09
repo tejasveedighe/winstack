@@ -1,0 +1,143 @@
+body {
+    background: var(--background);
+    color: var(--text);
+}
+
+.site-header .header-inner { min-height: 3.75rem; }
+.site-header a { color: var(--text); }
+.site-header .wordmark { text-decoration: none; }
+
+.win-home {
+    --stack-width: 32.5rem;
+    max-width: calc(var(--stack-width) + 2rem);
+    padding-inline: 1rem;
+    padding-bottom: 4rem;
+}
+
+.win-toolbar {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    width: 100%;
+    padding-block: 1.5rem 1rem;
+    background: var(--background);
+}
+
+.win-home .counter {
+    align-items: center;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.win-impact-count { display: none; }
+[data-win-impact] .win-impact-count { display: block; }
+[data-win-impact] .counter-number:first-child {
+    position: absolute;
+    clip-path: inset(50%);
+}
+
+.win-primary {
+    --bs-btn-bg: #38634d;
+    --bs-btn-border-color: #789982;
+    --bs-btn-color: #fff;
+    --bs-btn-hover-bg: #45775c;
+    --bs-btn-hover-border-color: #a9c9b4;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-active-bg: #315741;
+    --bs-btn-active-color: #fff;
+    --bs-btn-disabled-bg: #38634d;
+    --bs-btn-disabled-border-color: #789982;
+    --bs-btn-disabled-color: #fff;
+    font-weight: 650;
+}
+
+.win-stage {
+    position: relative;
+    margin-top: clamp(5rem, 16vh, 10rem);
+    overflow-anchor: none;
+}
+
+.win-tile {
+    --win-face: color-mix(in srgb, var(--win-color, var(--block)) 30%, var(--block));
+    padding: .65rem 3.1rem .75rem .9rem;
+    border: 1px solid color-mix(in srgb, var(--win-color, var(--accent)) 45%, #59675f);
+    border-inline-start: 4px solid var(--win-color, var(--accent));
+    border-bottom-color: #111a14;
+    border-radius: 2px;
+    background: var(--win-face);
+    color: #fff;
+    box-shadow: inset 0 2px #ffffff12, inset 0 -3px #0002;
+}
+
+.win-tile + .win-tile { margin: 0; }
+.win-tile .block-meta, .win-tile .win-number { color: #fff; }
+.win-tile .block-meta { justify-content: start; gap: .25rem .8rem; }
+.win-tile .win-description { margin: .32rem 0 0; line-height: 1.35; }
+.win-tile-preview { padding-inline-end: .9rem; }
+.win-stack-foundation { margin-inline: 0; border-radius: 0 0 2px 2px; }
+.win-stack .older-row { border: 0; margin-top: 1rem; }
+
+.win-tile-menu { position: absolute; top: .25rem; right: .35rem; }
+.win-tile:has(.menu.show) { z-index: 2; }
+.win-tile-menu-toggle {
+    color: #fff;
+    background: transparent;
+    border-color: transparent;
+    min-width: 2.6rem;
+    min-height: 2.6rem;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+.win-tile-menu-toggle:hover, .win-tile-menu-toggle.show { color: #fff; background: #0003; }
+
+.win-dialog {
+    --bs-dialog-bg: #202922;
+    --bs-dialog-border-color: #536b5a;
+    --bs-dialog-transition-duration: 175ms;
+    --bs-dialog-margin: 1rem;
+}
+.win-dialog.hiding { transform: scale(.97); }
+.win-dialog form { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 2rem); }
+.win-dialog .dialog-body { overflow-y: auto; }
+.win-presets { max-height: 8rem; overflow: auto; padding: .25rem; }
+.win-presets button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.win-color-swatch {
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid #ffffff70;
+    border-radius: 3px;
+    background: var(--swatch);
+    color: #101510;
+    font-weight: 800;
+}
+.win-color-swatch[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: 2px; }
+.win-color-options .form-control-color { width: 2.8rem; min-height: 2.25rem; padding: .2rem; }
+
+.win-home :is(button, input):focus-visible, .site-header a:focus-visible {
+    outline: 2px solid #d1f5dc;
+    outline-offset: 2px;
+}
+
+.win-drop-source { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
+.win-drop-overlay { position: fixed; z-index: 11; pointer-events: none; }
+.win-impact-wave {
+    position: fixed;
+    z-index: 12;
+    height: 1.9rem;
+    border: 1.5px solid #b9efcc;
+    border-radius: 50%;
+    box-shadow: 0 0 .6rem #a3ebbd55, inset 0 0 .4rem #a3ebbd33;
+    pointer-events: none;
+    animation: win-impact-wave 650ms cubic-bezier(.15,.5,.25,1) both;
+}
+@keyframes win-impact-wave {
+    from { transform: translate(-50%, -50%) scale(.9, .16); opacity: .7; }
+    to { transform: translate(-50%, -50%) scale(1.7, 2.3); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .win-dialog { --bs-dialog-transition-duration: 0s; }
+    .win-dialog.hiding { transform: none; }
+    .win-impact-wave { animation: none; }
+}

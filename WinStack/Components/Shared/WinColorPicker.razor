@@ -1,0 +1,76 @@
+<div class="win-color-picker @(_open ? "palette-open" : "")" @onkeydown="HandleKey">
+    <button @ref="_button" type="button" class="win-color-button" style="@ColorStyle"
+            aria-label="@Label" title="@Label" aria-expanded="@(_open ? "true" : "false")"
+            aria-controls="@(_open ? Id : null)" disabled="@Disabled" @onclick="Toggle"></button>
+    @if (_open)
+    {
+        <div id="@Id" class="win-palette" role="group" aria-label="Win colors">
+            <div class="win-swatches">
+                @foreach (var color in WinPalette.Colors)
+                {
+                    <button type="button" class="win-swatch" style="--swatch: @color.Hex"
+                            title="@color.Name" aria-label="@color.Name"
+                            aria-pressed="@(color.Name == Color ? "true" : "false")"
+                            disabled="@Disabled" @onclick="() => SelectAsync(color.Name)">
+                        @if (color.Name == Color)
+                        {
+                            <span aria-hidden="true">✓</span>
+                        }
+                    </button>
+                }
+            </div>
+            @if (Color is not null)
+            {
+                <button type="button" class="quiet-button" disabled="@Disabled" @onclick="() => SelectAsync(null)">Reset color</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter, EditorRequired] public string Label { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<string?, Task<bool>> OnSelect { get; set; } = default!;
+    [Parameter] public string? Color { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private string? ColorStyle => WinPalette.GetHex(Color) is { } hex ? $"--win-color: {hex}" : null;
+    private ElementReference _button;
+    private bool _open;
+    private bool _returnFocus;
+
+    private void Toggle() => _open = !_open;
+
+    private void HandleKey(KeyboardEventArgs args)
+    {
+        if (_open && args.Key == "Escape")
+            Close();
+    }
+
+    private void Close()
+    {
+        _open = false;
+        _returnFocus = true;
+    }
+
+    private async Task SelectAsync(string? color)
+    {
+        if (!Disabled && await OnSelect(color))
+            Close();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_returnFocus || Disabled)
+            return;
+
+        _returnFocus = false;
+        try
+        {
+            await _button.FocusAsync(preventScroll: true);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

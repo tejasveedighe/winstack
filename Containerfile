@@ -4,6 +4,11 @@ COPY WinStack/ WinStack/
 RUN dotnet restore WinStack/WinStack.csproj
 RUN dotnet publish WinStack/WinStack.csproj -c Release -o /out
 
+FROM build AS test
+COPY WinStack.Tests/ WinStack.Tests/
+RUN dotnet build WinStack.Tests/WinStack.Tests.csproj -c Release
+CMD ["dotnet", "test", "WinStack.Tests/WinStack.Tests.csproj", "-c", "Release", "--no-build", "--results-directory", "/test-results", "--logger", "trx"]
+
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /out/ ./

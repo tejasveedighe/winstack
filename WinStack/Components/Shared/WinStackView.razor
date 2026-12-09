@@ -1,41 +1,34 @@
-<div class="stack">
-    @if (Wins.Count == 0)
-    {
-        <div class="empty-state">
-            <div class="empty-block" aria-hidden="true"><span></span><span></span><span></span></div>
-            <p>Every stack begins with a single win.</p>
-        </div>
-    }
-    else
+<div class="win-stack">
+    @if (Wins.Count > 0)
     {
         <ol class="blocks" reversed start="@Total" aria-label="Accomplishments">
             @for (var index = 0; index < Wins.Count; index++)
             {
                 var win = Wins[index];
                 <WinBlock @key="win.Id" Win="win" Number="@(Total - index)"
-                          Animate="@(win.Id == AnimatedId)" Busy="Busy"
-                          OnEdit="OnEdit" OnDelete="OnDelete" />
+                          Busy="Busy"
+                          OnEdit="OnEdit" OnSetColor="OnSetColor" OnDelete="OnDelete" />
             }
         </ol>
     }
+    <div class="foundation win-stack-foundation" aria-hidden="true"></div>
     @if (Wins.Count < Total)
     {
         <div class="older-row">
-            <button type="button" class="quiet-button" aria-disabled="@(Busy ? "true" : null)" @onclick="LoadOlderAsync">
+            <button type="button" class="btn btn-sm btn-outline-light" aria-disabled="@(Busy ? "true" : null)" @onclick="LoadOlderAsync">
                 @(LoadingOlder ? "Loading older wins…" : "Load older wins")
             </button>
         </div>
     }
-    <div class="foundation" aria-hidden="true"></div>
 </div>
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<Win> Wins { get; set; } = [];
     [Parameter] public int Total { get; set; }
-    [Parameter] public Guid? AnimatedId { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool LoadingOlder { get; set; }
     [Parameter, EditorRequired] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<(Guid Id, string? Color), Task<bool>> OnSetColor { get; set; } = default!;
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
     [Parameter] public EventCallback OnLoadOlder { get; set; }
 

@@ -2,23 +2,28 @@
 
 ## Project Structure
 
-This workspace currently exposes no project source, tests, assets, or build manifests. When adding the first module, choose a layout that follows the selected language's conventions and document where contributors can find source files, tests, and assets. For later changes, follow the layout of the module you are editing.
+WinStack is a single-user accomplishment tracker built with .NET 10, Blazor Interactive Server, EF Core, and SQLite. The solution is `WinStack.slnx`. Find UI code in `WinStack/Components/`, static assets in `WinStack/wwwroot/`, application logic in `WinStack/Services/`, migrations in `WinStack/Data/Migrations/`, and xUnit tests in `WinStack.Tests/`. The root `Containerfile` builds the app and test images. `deploy-pod.sh` runs the native Podman deployment, and `compose.yaml` defines the Compose workflow.
 
-## Build, Test, and Development
+## Build Workflow and Proof of Work
 
-The current workspace has no verified setup, build, test, or local run commands. When introducing tooling, document the required runtime version, dependency installation command, and commands for building, running locally, and running checks. Run each documented command from the stated directory before submitting the change.
+Record evidence for each applicable step in the pull request or handoff. Include the command and observed result for each check, and identify checks skipped or blocked with the reason. Use commit hashes, file paths, screenshots, or run links where they help a reviewer verify the work.
 
-## Coding Style and Naming
+1. **Understand.** Describe the requested outcome or observed behavior and identify the affected entry points. For the regression in `91d1a9d`, the page rendered while the missing Blazor script left Add, Edit, and Delete disabled. The script request and browser behavior are the evidence to capture.
+2. **Plan.** State the intended changes and acceptance checks before editing. For a change like `91d1a9d`, cover the container restore and publish order, script availability in the published output, HTTP 200 in the running container, and working Add, Edit, and Delete in the browser.
+3. **Build.** Follow adjacent code conventions and report the files changed and commands run. With the .NET 10 SDK, run `dotnet restore` and `dotnet build --no-restore` from the repository root. Commit `2007d58` introduced the Blazor app and SQLite storage. Commit `91d1a9d` moved the full project copy before restore in the `Containerfile`.
+4. **Test.** Run `dotnet test --no-build` after building and record the result. The xUnit suite from `2007d58` uses migrated SQLite databases to cover validation, ordering, edits, deletes, persistence, and pagination. For UI changes, use the browser smoke test in the [README](README.md). For container build changes, also run the asset and browser checks below and record the observed results.
+5. **Review.** Inspect the diff against the acceptance checks and run `git diff --check`. Record significant findings and how they were resolved. For `91d1a9d`, the diff provides direct evidence that `COPY WinStack/ WinStack/` precedes restore. Runtime evidence comes from the published files and the running app.
+6. **Document.** Update the [README](README.md) when setup, verification, or operational behavior changes. Record the sections updated. Commit `91d1a9d` documented the script and proxy checks, persistent container logs, and IIS Release logging.
+7. **Ship.** Use a short, descriptive commit subject. In the PR, describe the change and its purpose, include verification results, and link relevant issues and screenshots. For an authorized container deployment, preserve the named data volume, run the relevant smoke checks against the deployed instance, and record the commit or image and observed results. The repository history records the changes in `2007d58` and `91d1a9d`. Deployment status requires a deployment record.
+8. **Automate.** Reuse the xUnit suite and container build definitions for repeatable checks. The initial commit introduced both, and `91d1a9d` added the persistent logs volume and IIS Release logging configuration. When recurring manual verification warrants automation, record the check, when it runs, and its first observed result. The repository has no checked-in CI workflow.
 
-Match the indentation, naming, and file organization of adjacent code. If a module has formatter or linter configuration, use it for the files you change. For the first module, use the language's standard conventions and document any project-specific choices when they are introduced.
+## Native Podman Deployment
 
-## Testing
+Run `./deploy-pod.sh` for a test-gated deployment. The script creates the `winstack` pod on the `winstack` network, publishes `8080:8080`, and builds the app and test images from `Containerfile`. The test init container writes TRX reports to `/test-results`. A passing suite allows the app container to start. The script prints `Deployment successful` after the Blazor script responds. A failed test blocks app startup, returns a nonzero exit status, and leaves the reports in the named volume after pod cleanup.
 
-No test framework, naming convention, or coverage threshold is visible in this workspace. When changing behavior, cover the affected scenario using the module's existing test conventions once they are established. Report the tests you ran and identify any checks you could not run.
+Preserve the database, logs, and report volumes during redeployment. The default volumes are `winstack-data` at `/data`, `winstack-logs` at `/logs`, and `winstack-test-results` at `/test-results`. The live Podman deployment uses the existing database volume `winstack-vol`. Set `WINSTACK_DATA_VOLUME=winstack-vol` when redeploying that instance. Check actual mounts before a cutover. Export the default report volume with `podman volume export winstack-test-results --output winstack-test-results.tar`. See the [README](README.md#native-pod-with-a-test-gate) for deployment options and report retrieval.
 
-## Commits and Pull Requests
-
-Git history is unavailable in this workspace, so a project-specific commit format could not be verified. Use a short, descriptive subject such as `Document local setup`. In the pull request, describe the change and its purpose, list the checks you ran, link any relevant issue, and include screenshots when they help reviewers assess a visible change.
+When changing the deploy script or test gate, run `bash -n deploy-pod.sh` and verify both paths with an isolated pod name and host port. With passing tests, check the deployment message, running pod state, HTTP 200 for the home page and Blazor script, and a readable TRX report. In a disposable checkout, make one test fail and verify a nonzero deployment exit, no running app, and a readable TRX report containing the failure after pod cleanup. Record the commands, image IDs, and observed results in the handoff.
 
 ## Blazor Assets in Container Builds
 

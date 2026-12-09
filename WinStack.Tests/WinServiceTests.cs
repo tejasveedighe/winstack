@@ -82,6 +82,96 @@ public sealed class WinServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RegularWinCanBeLoggedRepeatedlyAndRemovedWithoutChangingHistory()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateRegularWinAsync("  "));
+        await _service.CreateRegularWinAsync("  Woke up at 7 am  ");
+        Assert.Equal(0, (await _service.ReadAsync(1)).Total);
+
+        var reopened = new WinService(new TestFactory(DatabasePath), _clock);
+        var template = Assert.Single(await reopened.ReadRegularWinsAsync());
+        var first = Assert.IsType<Win>(await reopened.LogRegularWinAsync(template.Id));
+        _clock.Advance();
+        var second = Assert.IsType<Win>(await reopened.LogRegularWinAsync(template.Id));
+
+        await reopened.DeleteRegularWinAsync(template.Id);
+        Assert.Empty(await _service.ReadRegularWinsAsync());
+        Assert.Null(await _service.LogRegularWinAsync(template.Id));
+
+        var history = await _service.ReadAsync(2);
+        Assert.Equal(2, history.Total);
+        Assert.Equal(new[] { second.Id, first.Id }, history.Wins.Select(win => win.Id));
+        Assert.All(history.Wins, win => Assert.Equal("Woke up at 7 am", win.Description));
+    }
+
+    [Fact]
+    public async Task NewRegularWinsInheritTheCurrentTemplateColor()
+    {
+        var template = await _service.CreateRegularWinAsync("Went for a walk", "Blue");
+        var uncoloredTemplate = await _service.CreateRegularWinAsync("Read a book");
+        var reopened = new WinService(new TestFactory(DatabasePath), _clock);
+
+        var first = Assert.IsType<Win>(await reopened.LogRegularWinAsync(template.Id));
+        Assert.Equal("Blue", first.Color);
+        Assert.Null(Assert.IsType<Win>(await reopened.LogRegularWinAsync(uncoloredTemplate.Id)).Color);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => reopened.SetRegularWinColorAsync(template.Id, "unknown"));
+        Assert.True(await reopened.SetRegularWinColorAsync(template.Id, "Pink"));
+        Assert.Equal("Pink", Assert.IsType<Win>(await _service.LogRegularWinAsync(template.Id)).Color);
+
+        Assert.True(await reopened.SetRegularWinColorAsync(template.Id, null));
+        Assert.Null(Assert.IsType<Win>(await _service.LogRegularWinAsync(template.Id)).Color);
+        Assert.Equal("Blue", (await _service.ReadAsync(4)).Wins.Single(win => win.Id == first.Id).Color);
+    }
+
+    [Fact]
+    public async Task CreatingAWinPersistsCustomColorWithTheDescription()
+    {
+        var win = await _service.CreateAsync("  Read a book  ", "#123aBC");
+
+        var window = await _service.ReadAsync(WinService.PageSize);
+        var saved = Assert.Single(window.Wins);
+        Assert.Equal(win.Id, saved.Id);
+        Assert.Equal("Read a book", saved.Description);
+        Assert.Equal("#123aBC", saved.Color);
+        Assert.Equal("#123abc", WinPalette.GetHex(saved.Color));
+        Assert.True(await _service.SetColorAsync(win.Id, "#ffffff"));
+        Assert.Equal("#ffffff", Assert.Single((await _service.ReadAsync(1)).Wins).Color);
+    }
+
+    [Theory]
+    [InlineData("#12345")]
+    [InlineData("#12345678")]
+    [InlineData("#12345z")]
+    [InlineData("red")]
+    [InlineData("")]
+    public async Task InvalidCustomColorsDoNotCreateAWin(string color)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateAsync("Read a book", color));
+        Assert.Empty((await _service.ReadAsync(1)).Wins);
+    }
+
+    [Fact]
+    public async Task ColorsCanBeSavedEditedAndClearedPerWin()
+    {
+        var win = await _service.CreateAsync("Went for a walk");
+        var other = await _service.CreateAsync("Read a book");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SetColorAsync(win.Id, "unknown"));
+        Assert.True(await _service.SetColorAsync(win.Id, "Blue"));
+        Assert.True(await _service.SetColorAsync(other.Id, "Pink"));
+        Assert.True(await _service.EditAsync(win.Id, "Walked in the park"));
+
+        var reopened = new WinService(new TestFactory(DatabasePath), _clock);
+        var history = await reopened.ReadAsync(2);
+        Assert.Equal("Blue", history.Wins.Single(item => item.Id == win.Id).Color);
+        Assert.Equal("Pink", history.Wins.Single(item => item.Id == other.Id).Color);
+
+        Assert.True(await reopened.SetColorAsync(win.Id, null));
+        Assert.Null((await _service.ReadAsync(2)).Wins.Single(item => item.Id == win.Id).Color);
+    }
+
+    [Fact]
     public async Task EditingKeepsTheOriginalPositionAndDeletionUpdatesTheCount()
     {
         var first = await _service.CreateAsync("Read a book");

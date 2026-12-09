@@ -1,0 +1,39 @@
+<div class="win-color-options d-flex flex-wrap align-items-center gap-2" role="group" aria-label="Tile color">
+    <button type="button" class="btn btn-sm btn-outline-light" aria-pressed="@(Color is null ? "true" : "false")"
+            disabled="@Disabled" @onclick="() => OnSelect.InvokeAsync(null)">@(Color is null ? "✓ Default" : "Default")</button>
+    @foreach (var preset in Presets)
+    {
+        var selected = WinPalette.GetHex(Color) == preset.Hex;
+        <button type="button" class="win-color-swatch" style="--swatch: @preset.Hex"
+                aria-label="@preset.Name" title="@preset.Name" aria-pressed="@(selected ? "true" : "false")"
+                disabled="@Disabled" @onclick="() => OnSelect.InvokeAsync(preset.Hex)">
+            @if (selected)
+            {
+                <span aria-hidden="true">✓</span>
+            }
+        </button>
+    }
+    <div class="d-flex align-items-center gap-2">
+        <label for="@Id" class="small">Custom</label>
+        <input id="@Id" type="color" class="form-control form-control-color" aria-label="Custom tile color"
+               value="@(WinPalette.GetHex(Color) ?? WinPalette.DefaultHex)" disabled="@Disabled"
+               @oninput="args => OnSelect.InvokeAsync(args.Value?.ToString())" />
+    </div>
+    @if (Color is not null)
+    {
+        <span class="small">@WinPalette.GetHex(Color)</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public string? Color { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<string?> OnSelect { get; set; }
+
+    private static readonly (string Name, string Hex)[] Presets =
+    [
+        ("Forest green", "#507761"), ("Slate blue", "#527496"), ("Muted purple", "#80669d"),
+        ("Amber", "#c9a84c"), ("Terracotta", "#b56a58"), ("Neutral gray", "#747d85")
+    ];
+}

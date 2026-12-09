@@ -1,0 +1,70 @@
+<dialog id="add-win-dialog" class="dialog win-dialog" aria-labelledby="add-win-title">
+    <form class="dialog-content" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <div class="dialog-header">
+            <h1 class="dialog-title fs-5" id="add-win-title">Add a win</h1>
+            <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="Close" disabled="@Saving"></button>
+        </div>
+        <div class="dialog-body d-flex flex-column gap-3">
+            <div>
+                <label for="add-win-description" class="form-label">What did you accomplish?</label>
+                <input id="add-win-description" class="form-control" maxlength="@Win.MaxDescriptionLength" autocomplete="off"
+                       required readonly="@Saving" @bind="_description" @bind:event="oninput" />
+            </div>
+            @if (RegularWins.Count > 0)
+            {
+                <div>
+                    <div class="form-label">Regular wins</div>
+                    <div class="win-presets d-flex flex-wrap gap-2">
+                        @foreach (var preset in RegularWins)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-light" disabled="@Saving"
+                                    @onclick="() => SelectPreset(preset)">@preset.Description</button>
+                        }
+                    </div>
+                </div>
+            }
+            <div>
+                <div class="form-label">Tile color</div>
+                <WinColorOptions Id="add-win-color" Color="@_color" Disabled="Saving" OnSelect="color => _color = color" />
+            </div>
+            <div>
+                <div class="form-label">Preview</div>
+                <div class="win-block win-tile win-tile-preview" style="@WinPalette.TileStyle(_color)">
+                    <p class="win-description mb-0">@(string.IsNullOrWhiteSpace(_description) ? "Your accomplishment" : _description)</p>
+                </div>
+            </div>
+            @if (Error is not null)
+            {
+                <p class="feedback mb-0" role="alert">@Error</p>
+            }
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn btn-outline-light" data-bs-dismiss="dialog" disabled="@Saving">Cancel</button>
+            <button type="submit" class="btn win-primary" disabled="@Saving">@(Saving ? "Saving…" : "Add")</button>
+        </div>
+    </form>
+</dialog>
+
+@code {
+    [Parameter] public IReadOnlyList<RegularWin> RegularWins { get; set; } = [];
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<(string Description, string? Color)> OnSubmit { get; set; }
+
+    private string _description = "";
+    private string? _color;
+
+    public void Reset()
+    {
+        _description = "";
+        _color = null;
+    }
+
+    private void SelectPreset(RegularWin preset)
+    {
+        _description = preset.Description;
+        _color = preset.Color;
+    }
+
+    private Task SubmitAsync() => Saving ? Task.CompletedTask : OnSubmit.InvokeAsync((_description, _color));
+}

@@ -1,0 +1,164 @@
+@page "/regular-wins"
+@rendermode InteractiveServer
+@using WinStack.Services
+@inject WinService Wins
+@inject ILogger<RegularWins> Logger
+
+  <PageTitle>Regular wins — WinStack</PageTitle>
+
+  <main class="regular-wins-page" aria-labelledby="page-title">
+    <a class="text-link" href="./">Back to your stack</a>
+    <h1 id="page-title">Regular wins</h1>
+    <p>Save an accomplishment you repeat, like waking up at 7 am. Log it from your home page whenever you do it.</p>
+
+    <form class="win-form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+      <label for="regular-win-description">New regular win</label>
+      <div class="form-row">
+        <input id="regular-win-description" type="text" maxlength="@Win.MaxDescriptionLength"
+          placeholder="e.g. Woke up at 7 am" autocomplete="off" required readonly="@Disabled" @bind="_description"
+          @bind:event="oninput" />
+        <div class="regular-win-actions">
+          <button type="submit" class="primary-button" disabled="@Disabled">Save template</button>
+          <WinColorPicker @key="_newColorPickerKey" Id="new-regular-win-palette" Label="Default color for new regular win"
+            Color="@_newColor" Disabled="Disabled" OnSelect="SelectNewColorAsync" />
+        </div>
+      </div>
+    </form>
+
+    @if (_error is not null)
+    {
+    <p class="feedback" role="alert">@_error</p>
+    @if (_templates is null)
+    {
+    <button type="button" class="quiet-button" disabled="@(!RendererInfo.IsInteractive || _busy)" @onclick="LoadAsync">
+      Reload templates
+    </button>
+    }
+    }
+
+    @if (_templates is not null)
+    {
+    <table class="regular-win-table">
+      <thead>
+        <tr>
+          <th scope="col">Saved template</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (_templates.Count == 0)
+        {
+        <tr>
+          <td colspan="2">No regular wins yet.</td>
+        </tr>
+        }
+        @foreach (var template in _templates)
+        {
+        <tr @key="template.Id">
+          <td>@template.Description</td>
+          <td>
+            <div class="regular-win-actions">
+              <button type="button" class="btn btn-nger" disabled="@Disabled" aria-label="@($"Remove template: {template.Description}")"
+                @onclick="() => DeleteAsync(template.Id)">Remove</button>
+              <WinColorPicker Id="@($"regular-win-palette-{template.Id}")" Label="@($"Default color for {template.Description}")"
+                Color="@template.Color" Disabled="Disabled" OnSelect="color => SetColorAsync(template, color)" />
+            </div>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+    }
+  </main>
+
+  @code {
+  private List<RegularWin>? _templates;
+    private string _description = "";
+    private string? _newColor;
+    private int _newColorPickerKey;
+    private string? _error;
+    private bool _busy;
+    private bool Disabled => !RendererInfo.IsInteractive || _busy || _templates is null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+    _templates = await Wins.ReadRegularWinsAsync();
+    }, "Could not load your regular wins.");
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+    if (_templates is null)
+    return;
+
+    var template = await Wins.CreateRegularWinAsync(_description, _newColor);
+    _templates.Add(template);
+    _description = "";
+    _newColor = null;
+    _newColorPickerKey++;
+    }, "Could not save your regular win.");
+
+    private Task<bool> SelectNewColorAsync(string? color)
+    {
+      _newColor = color;
+      StateHasChanged();
+      return Task.FromResult(true);
+    }
+
+    private async Task<bool> SetColorAsync(RegularWin template, string? color)
+    {
+      var saved = false;
+      await RunAsync(async () =>
+      {
+        saved = await Wins.SetRegularWinColorAsync(template.Id, color);
+        if (saved)
+        {
+          template.Color = color;
+        }
+        else
+        {
+          _templates?.Remove(template);
+          _error = "This regular win was already removed.";
+        }
+      }, "Could not change your regular win color.");
+      return saved;
+    }
+
+    private Task DeleteAsync(Guid id) => RunAsync(async () =>
+    {
+    if (_templates is null)
+    return;
+
+    await Wins.DeleteRegularWinAsync(id);
+    _templates.RemoveAll(template => template.Id == id);
+    }, "Could not remove your regular win.");
+
+    private async Task RunAsync(Func<Task> action, string failureMessage)
+      {
+      if (_busy)
+      return;
+
+      _busy = true;
+      _error = null;
+      StateHasChanged();
+      try
+      {
+      await action();
+      }
+      catch (ArgumentException ex)
+      {
+      _error = ex.Message;
+      }
+      catch (Exception ex)
+      {
+      Logger.LogError(ex, "{FailureMessage}", failureMessage);
+      _error = failureMessage;
+      }
+      finally
+      {
+      _busy = false;
+      StateHasChanged();
+      }
+      }
+      }

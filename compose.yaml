@@ -4,12 +4,30 @@ services:
       context: .
       dockerfile: Containerfile
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
     volumes:
       - winstack-data:/data
       - winstack-logs:/logs
+    networks:
+      - winstack
     restart: unless-stopped
+
+  winstack-tests:
+    profiles:
+      - test
+    build:
+      context: .
+      dockerfile: Containerfile
+      target: test
+    volumes:
+      - winstack-test-results:/test-results
+    networks:
+      - winstack
 
 volumes:
   winstack-data:
   winstack-logs:
+  winstack-test-results:
+
+networks:
+  winstack:

@@ -6,6 +6,7 @@ public sealed class Win
 
     public Guid Id { get; init; }
     public required string Description { get; set; }
+    public string? Color { get; set; }
     public DateTime CreatedAt { get; init; }
     public DateTime? UpdatedAt { get; set; }
 }

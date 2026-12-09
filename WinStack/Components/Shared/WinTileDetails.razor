@@ -1,0 +1,13 @@
+@using System.Globalization
+
+<div class="block-meta">
+    <span class="win-number">#@Number</span>
+    <time datetime="@CreatedAt.ToString("O", CultureInfo.InvariantCulture)">
+        <win-local-time>@CreatedAt.ToString("MMM d, yyyy · h:mm tt 'UTC'", CultureInfo.InvariantCulture)</win-local-time>
+    </time>
+</div>
+
+@code {
+    [Parameter] public int Number { get; set; }
+    [Parameter] public DateTime CreatedAt { get; set; }
+}

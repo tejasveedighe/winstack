@@ -33,26 +33,59 @@ Win numbers are positions in the current stack and close up after a deletion. Ti
 
 ## Run with Podman
 
+### Native pod with a test gate
+
+Run `./deploy-pod.sh` from the checkout. It builds both images, creates the `winstack` pod and network, and publishes host port 8080. The test init container runs before the app starts. If the tests fail, the command exits nonzero and removes the failed pod. It prints **Deployment successful** after the tests pass and the app serves the Blazor script.
+
+The native pod uses named volumes `winstack-data`, `winstack-logs`, and `winstack-test-results`. Read saved TRX reports from a running or failed deployment with:
+
+```sh
+podman run --rm -v winstack-test-results:/test-results:ro \
+  localhost/winstack-tests:deploy ls -l /test-results
+podman volume export winstack-test-results --output winstack-test-results.tar
+```
+
+For a new build, remove the old pod with `podman pod rm --force winstack` and rerun the deploy script. The named volumes retain the database, logs, and test reports. Starting an existing pod runs its test init container again using the images already built.
+
+For an isolated deployment, set `WINSTACK_POD` and `WINSTACK_PORT` to unused values. The volume names default to the pod name followed by `-data`, `-logs`, and `-test-results`. When migrating an existing installation, free host port 8080 and set `WINSTACK_DATA_VOLUME` and `WINSTACK_LOGS_VOLUME` to its existing volume names before running the deploy script. Set `WINSTACK_TEST_RESULTS_VOLUME` to reuse an existing report volume.
+
+### Compose
+
 With a Compose provider installed, run:
 
 ```sh
 podman compose up --build -d
 ```
 
-Open `http://localhost:8080`. The named volume mounts at `/data` and survives container replacement. Keep the volume when redeploying. Without a Compose provider, use:
+Open `http://localhost:8080`. Compose attaches the app to the `winstack` network and publishes port 8080 on all host interfaces. The `winstack-data` and `winstack-logs` volumes retain the database and application logs across container replacements. Keep both volumes when redeploying.
+
+Without a Compose provider, use:
 
 ```sh
 podman build -t winstack -f Containerfile .
 podman run -d --name winstack -p 127.0.0.1:8080:8080 -v winstack-data:/data -v winstack-logs:/logs winstack
 ```
 
-WinStack has no authentication. Keep the listener on localhost or put it behind a private access layer. A reverse proxy should support WebSockets for the Blazor connection.
+WinStack has no authentication. Use a private access layer for remote access. For local-only Compose access, change the port mapping to `127.0.0.1:8080:8080`. A reverse proxy should support WebSockets for the Blazor connection.
 
 ## Verification
 
 The xUnit tests use fresh SQLite files and apply the checked-in EF Core migration. They cover validation, ordering, edits, deletes, totals, reopening the database, and loading older wins across timestamp ties.
 
-For a browser smoke test, start with an empty storage directory. Confirm the foundation message, press Enter on a valid entry, and check that the first block appears and focus returns to the empty input. At a viewport around 375 pixels wide, verify that the form and stack fit without horizontal scrolling. Restart against the same storage directory and confirm the win remains.
+Run the test service on demand and list its saved reports.
+
+```sh
+podman compose run --rm --build winstack-tests
+podman compose run --rm winstack-tests ls -l /test-results
+```
+
+The test command exits nonzero if tests fail. The `winstack-test-results` volume retains TRX reports with failure details after the test container is removed.
+
+Use **Regular Wins** in the navigation to manage presets. A preset can carry a default color. In **Add Win**, select the preset to fill the description and color, then adjust either before saving. Use the overflow button on a tile to edit it, change its color, or delete it. The color picker includes swatches, a custom color input, and a default option.
+
+For a browser smoke test, start with an empty storage directory and check the foundation and zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the modal closes before the tile drops onto the foundation and that the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering.
+
+At a viewport around 375 pixels wide, check that the dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
 
 ### Diagnose container requests
 
