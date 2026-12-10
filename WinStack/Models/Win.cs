@@ -8,4 +8,8 @@ public sealed class Win : BaseEntity
     public required string Description { get; set; }
     public string? Color { get; set; }
     public DateTime CreatedAt { get; init; }
+
+    public Guid StackId { get; set; }
+
+    public Stack? Stack { get; set; }
 }

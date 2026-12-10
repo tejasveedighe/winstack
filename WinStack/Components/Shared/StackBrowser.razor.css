@@ -1,0 +1,57 @@
+.stack-scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 5fr) minmax(0, 1fr);
+    align-items: end;
+    gap: clamp(.35rem, 3vw, 2rem);
+    position: relative;
+    overflow: clip;
+    padding: .6rem;
+}
+
+.stack-scene.single-stack {
+    grid-template-columns: minmax(0, 36rem);
+    justify-content: center;
+}
+
+.stack-center { position: relative; min-width: 0; }
+.stack-center[data-moving] .card-content { visibility: hidden; }
+
+.stack-center ::deep .stack-motion {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.stack-center ::deep .motion-frame {
+    flex: 0 0 100%;
+    min-width: 0;
+    transform-origin: center;
+    display: grid;
+    place-items: stretch;
+}
+
+.stack-center ::deep .motion-placeholder {
+    transform: scale(.8);
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    background: color-mix(in srgb, var(--background) 60%, var(--block));
+}
+
+.stack-empty {
+    text-align: center;
+    margin-inline: auto;
+    max-width: 25rem;
+}
+
+.stack-empty button { margin-top: .85rem; }
+.stack-empty form { margin-top: 1rem; }
+.stack-empty label { display: block; margin-bottom: .4rem; }
+
+@media (max-width: 767px) {
+    .stack-scene {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 6fr) minmax(0, 1fr);
+        padding-inline: 0;
+    }
+}

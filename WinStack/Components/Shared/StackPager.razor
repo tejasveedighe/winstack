@@ -1,0 +1,72 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<nav class="stack-pager" aria-label="Stack positions" data-stack-pager @ref="_pager">
+    <span class="edge edge-start" aria-hidden="true">@(Start > 0 ? "…" : "")</span>
+    @for (var index = Start; index < Start + VisibleCount; index++)
+    {
+        var position = index;
+        <button @key="position" type="button" class="dot @(position == Current ? "current-stack" : null)"
+                aria-label="@($"Stack {position + 1} of {Total}")"
+                aria-current="@(position == Selected ? "true" : null)"
+                title="@(position == Current ? "Current stack" : null)"
+                tabindex="@(position == Selected ? "0" : "-1")"
+                disabled="@(!RendererInfo.IsInteractive)" @onclick="() => OnSelect.InvokeAsync(position)">
+            <span aria-hidden="true"></span>
+        </button>
+    }
+    <span class="edge edge-end" aria-hidden="true">@(Start + VisibleCount < Total ? "…" : "")</span>
+</nav>
+
+@code {
+    [Parameter] public int Total { get; set; }
+    [Parameter] public int Selected { get; set; }
+    [Parameter] public int? Current { get; set; }
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+
+    private ElementReference _pager;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _observer;
+    private DotNetObjectReference<StackPager>? _callback;
+    private int _capacity = 1;
+    private int VisibleCount => Math.Min(Total, _capacity);
+    private int Start => Math.Clamp(Selected - VisibleCount / 2, 0, Total - VisibleCount);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/stack-browser.js");
+        _callback = DotNetObjectReference.Create(this);
+        _observer = await _module.InvokeAsync<IJSObjectReference>("observePager", _pager, _callback);
+    }
+
+    [JSInvokable]
+    public Task ResizeAsync(int capacity) => InvokeAsync(() =>
+    {
+        _capacity = Math.Max(1, capacity);
+        StateHasChanged();
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_observer is not null)
+            {
+                await _observer.InvokeVoidAsync("dispose");
+                await _observer.DisposeAsync();
+            }
+            if (_module is not null)
+                await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        finally
+        {
+            _callback?.Dispose();
+        }
+    }
+}

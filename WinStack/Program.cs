@@ -22,6 +22,7 @@ var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
 builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<WinService>();
+builder.Services.AddScoped<StackService>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();

@@ -1,0 +1,51 @@
+.stack-card {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: clamp(.75rem, 3vw, 1.75rem);
+    padding: clamp(.75rem, 3vw, 1.75rem);
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    background: color-mix(in srgb, var(--background) 75%, var(--block));
+    min-width: 0;
+}
+
+.portrait {
+    height: clamp(12rem, 32vw, 19rem);
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    padding: .45rem;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    background: var(--background);
+}
+
+.stack-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.stack-info h2 {
+    font-size: clamp(1.15rem, 3vw, 1.65rem);
+    margin-bottom: .75rem;
+}
+
+.stack-info dt {
+    color: var(--secondary);
+    font-size: .85rem;
+}
+
+.stack-info dd {
+    margin: 0 0 .55rem;
+}
+
+.stack-info button {
+    min-width: min(100%, 7rem);
+}
+
+@media (max-width: 767px) {
+    .stack-card { grid-template-columns: minmax(0, 1fr); }
+    .portrait { width: min(100%, 8rem); margin-inline: auto; }
+}

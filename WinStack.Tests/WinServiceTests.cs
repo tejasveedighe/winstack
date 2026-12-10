@@ -31,6 +31,88 @@ public sealed class WinServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task StacksMigrationAssignsExistingWinsIncludingDeletedRows()
+    {
+        var factory = new TestFactory(Path.Combine(_directory, "upgrade.db"));
+        await using var db = factory.CreateDbContext();
+        await db.Database.MigrateAsync("20261209053126_AddRegularWinUpdatedAt");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO Wins (Id, Description, CreatedAt, Deleted)
+            VALUES ('00000000-0000-0000-0000-000000000001', 'Existing win', '2026-01-01', 0),
+                   ('00000000-0000-0000-0000-000000000002', 'Deleted win', '2026-01-02', 1);
+            """);
+
+        await db.Database.MigrateAsync();
+
+        var current = await new StackService(factory, _clock).ReadCurrentAsync();
+        var window = await new WinService(factory, _clock).ReadAsync(1);
+        Assert.Equal("Existing win", Assert.Single(window.Wins).Description);
+        var stored = await db.Wins.IgnoreQueryFilters().ToListAsync();
+        Assert.Equal(2, stored.Count);
+        Assert.All(stored, win => Assert.Equal(current.Id, win.StackId));
+    }
+
+    [Fact]
+    public async Task StartingStackArchivesPreviousStackAndScopesWinsAndPagination()
+    {
+        var stacks = new StackService(_factory, _clock);
+        var previous = await stacks.ReadCurrentAsync();
+        var original = await _service.CreateAsync("Original win");
+        var template = await _service.CreateRegularWinAsync("Preset win");
+
+        var current = await stacks.CreateAsync("  New stack  ");
+        Assert.Equal("New stack", current.Name);
+        Assert.Equal(current.Id, (await stacks.ReadCurrentAsync()).Id);
+        Assert.Equal(0, (await _service.ReadAsync(1)).Total);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateAsync("Stale tab", stackId: previous.Id));
+
+        var added = await _service.CreateAsync("New win", stackId: current.Id);
+        var presetWin = Assert.IsType<Win>(await _service.LogRegularWinAsync(template.Id));
+        Assert.Equal(current.Id, added.StackId);
+        Assert.Equal(current.Id, presetWin.StackId);
+        Assert.Equal(2, (await _service.ReadAsync(1)).Total);
+        var currentWins = await _service.ReadAsync(2);
+        Assert.Empty(await _service.ReadOlderAsync(currentWins.Wins[^1]));
+        Assert.Equal(original.Id, Assert.Single((await _service.ReadAsync(1, previous.Id)).Wins).Id);
+
+        await using var db = _factory.CreateDbContext();
+        var archived = await db.Stacks.SingleAsync(stack => stack.Id == previous.Id);
+        Assert.True(archived.IsArchived);
+        Assert.Equal(_clock.GetUtcNow().UtcDateTime, archived.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task BrowsingAndReactivatingAStackPreservesItsWins()
+    {
+        var stacks = new StackService(_factory, _clock);
+        var original = await stacks.ReadCurrentAsync();
+        await _service.CreateAsync("Walk", "Green");
+        _clock.Advance();
+        await _service.CreateAsync("Walk", "Blue");
+        var removed = await _service.CreateAsync("Swim", "Red");
+        var newer = await stacks.CreateAsync("Another stack");
+        _clock.Advance();
+        await _service.DeleteAsync(removed.Id);
+
+        var library = (await stacks.GetStackWindowAsync(0)).Stacks;
+        Assert.Equal(2, library.Count);
+        Assert.Equal(newer.Id, Assert.Single(library, stack => stack.IsCurrent).Id);
+        var preview = Assert.Single(library, stack => stack.Id == original.Id);
+        Assert.Equal(new[] { "Blue", "Green" }, preview.PreviewTiles.Select(tile => tile.Color));
+        Assert.Equal("Walk", preview.MostRepeatedWinDescription);
+        Assert.Equal(2, preview.MostRepeatedWinCount);
+        Assert.False(await stacks.SetCurrentAsync(Guid.Empty));
+        Assert.Equal(newer.Id, (await stacks.ReadCurrentAsync()).Id);
+
+        Assert.True(await stacks.SetCurrentAsync(original.Id));
+        var reopened = new StackService(_factory, _clock);
+        Assert.Equal(original.Id, (await reopened.ReadCurrentAsync()).Id);
+        Assert.Equal(2, (await _service.ReadAsync(10)).Total);
+        Assert.Equal(original.Id, (await _service.CreateAsync("Read")).StackId);
+    }
+
+    [Fact]
     public async Task FirstWinIsTrimmedCountedAndStoredInUtc()
     {
         var empty = await _service.ReadAsync(WinService.PageSize);

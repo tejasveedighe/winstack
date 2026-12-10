@@ -141,3 +141,34 @@ body {
     .win-dialog.hiding { transform: none; }
     .win-impact-wave { animation: none; }
 }
+
+.stack-name {
+    margin: 0;
+    font-size: 1.25rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+
+.new-stack-dialog {
+    width: min(26rem, calc(100% - 2rem));
+    margin: auto;
+    padding: 1.25rem;
+    color: var(--text);
+    background: #202922;
+    border: 1px solid #536b5a;
+    border-radius: .5rem;
+}
+
+.new-stack-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .stack-foundation-drop { animation: stack-foundation-drop 420ms both; }
+}
+
+@keyframes stack-foundation-drop {
+    0% { transform: translateY(-4rem); opacity: 0; animation-timing-function: ease-in; }
+    68% { transform: translateY(0); opacity: 1; animation-timing-function: ease-out; }
+    83% { transform: translateY(-.35rem); animation-timing-function: ease-in; }
+    100% { transform: translateY(0); }
+}

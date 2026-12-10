@@ -10,14 +10,16 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
 {
     public const int PageSize = 30;
 
-    public async Task<WinWindow> ReadAsync(int limit)
+    public async Task<WinWindow> ReadAsync(int limit, Guid? stackId = null)
     {
         await using var db = await factory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable
         );
-        var total = await db.Wins.CountAsync();
-        var wins = await Ordered(db, null).Take(limit).ToListAsync();
+        var id = stackId ?? await CurrentStackIdAsync(db);
+        var stackWins = db.Wins.AsNoTracking().Where(win => win.StackId == id);
+        var total = await stackWins.CountAsync();
+        var wins = await Ordered(stackWins, null).Take(limit).ToListAsync();
         await transaction.CommitAsync();
         return new WinWindow(total, wins);
     }
@@ -25,12 +27,12 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
     public async Task<List<Win>> ReadOlderAsync(Win before)
     {
         await using var db = await factory.CreateDbContextAsync();
-        return await Ordered(db, before).Take(PageSize).ToListAsync();
+        var stackWins = db.Wins.AsNoTracking().Where(win => win.StackId == before.StackId);
+        return await Ordered(stackWins, before).Take(PageSize).ToListAsync();
     }
 
-    private static IQueryable<Win> Ordered(AppDbContext db, Win? before)
+    private static IQueryable<Win> Ordered(IQueryable<Win> wins, Win? before)
     {
-        var wins = db.Wins.AsNoTracking();
         if (before is not null)
         {
             wins = wins.Where(win =>
@@ -42,19 +44,27 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         return wins.OrderByDescending(win => win.CreatedAt).ThenByDescending(win => win.Id);
     }
 
-    public async Task<Win> CreateAsync(string description, string? color = null)
+    public async Task<Win> CreateAsync(string description, string? color = null, Guid? stackId = null)
     {
         ValidateColor(color);
         await using var db = await factory.CreateDbContextAsync();
-        return await CreateAsync(db, description, color);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var win = await CreateAsync(db, description, color, stackId);
+        await transaction.CommitAsync();
+        return win;
     }
 
-    private async Task<Win> CreateAsync(AppDbContext db, string description, string? color)
+    private async Task<Win> CreateAsync(AppDbContext db, string description, string? color, Guid? stackId)
     {
+        var currentId = await CurrentStackIdAsync(db);
+        if (stackId is { } expectedId && expectedId != currentId)
+            throw new ArgumentException("This stack has been archived. Reload the page to add a win.");
+
         var now = clock.GetUtcNow().UtcDateTime;
         var win = new Win
         {
             Id = Guid.CreateVersion7(),
+            StackId = currentId,
             Description = Validate(description),
             Color = color,
             CreatedAt = now,
@@ -98,7 +108,7 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         if (template is null)
             return null;
 
-        var win = await CreateAsync(db, template.Description, template.Color);
+        var win = await CreateAsync(db, template.Description, template.Color, null);
         await transaction.CommitAsync();
         return win;
     }
@@ -170,6 +180,9 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
                         .SetProperty(win => win.UpdatedAt, updatedAt)
                 ) != 0;
     }
+
+    private static Task<Guid> CurrentStackIdAsync(AppDbContext db) =>
+        StackService.Current(db).Select(stack => stack.Id).SingleAsync();
 
     private static void ValidateColor(string? color)
     {

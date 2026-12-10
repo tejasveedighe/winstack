@@ -1,25 +1,27 @@
-<div class="win-stack">
-    @if (Wins.Count > 0)
+@using WinStack.Services
+
+<div class="@(Compact ? "win-stack compact-stack" : "win-stack")">
+    @if (_tiles.Count > 0)
     {
         <ol class="blocks" reversed start="@Total" aria-label="Accomplishments">
-            @for (var index = 0; index < Wins.Count; index++)
+            @for (var index = 0; index < _tiles.Count; index++)
             {
-                var win = Wins[index];
+                var win = _tiles[index];
                 <WinBlock @key="win.Id" Win="win" Number="@(Total - index)"
-                          Busy="Busy"
+                          Compact="Compact" Busy="Busy"
                           OnEdit="OnEdit" OnSetColor="OnSetColor" OnDelete="OnDelete" />
             }
         </ol>
     }
-    @if (Total == 0 && !HasPendingWin)
+    @if (!Compact && Total == 0 && !HasPendingWin)
     {
         <p class="empty-state">Add your first win!</p>
     }
-    else
+    @if (Compact || Total > 0 || HasPendingWin || ShowEmptyFoundation)
     {
-        <div class="foundation win-stack-foundation" aria-hidden="true"></div>
+        <div class="foundation win-stack-foundation @(!Compact && DropFoundation ? "stack-foundation-drop" : null)" aria-hidden="true"></div>
     }
-    @if (Wins.Count < Total)
+    @if (!Compact && _tiles.Count < Total)
     {
         <div class="older-row">
             <button type="button" class="btn btn-sm btn-outline-light" aria-disabled="@(Busy ? "true" : null)" @onclick="LoadOlderAsync">
@@ -30,15 +32,30 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public IReadOnlyList<Win> Wins { get; set; } = [];
+    [Parameter] public IReadOnlyList<Win> Wins { get; set; } = [];
+    [Parameter] public IReadOnlyList<StackPreviewTile>? PreviewTiles { get; set; }
     [Parameter] public int Total { get; set; }
     [Parameter] public bool HasPendingWin { get; set; }
+    [Parameter] public bool ShowEmptyFoundation { get; set; }
+    [Parameter] public bool DropFoundation { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool LoadingOlder { get; set; }
-    [Parameter, EditorRequired] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
-    [Parameter, EditorRequired] public Func<(Guid Id, string? Color), Task<bool>> OnSetColor { get; set; } = default!;
+    [Parameter] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
+    [Parameter] public Func<(Guid Id, string? Color), Task<bool>> OnSetColor { get; set; } = default!;
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
     [Parameter] public EventCallback OnLoadOlder { get; set; }
+
+    private IReadOnlyList<Win> _tiles = [];
+    private bool Compact => PreviewTiles is not null;
+
+    protected override void OnParametersSet() =>
+        _tiles = PreviewTiles?.Select(tile => new Win
+        {
+            Id = tile.Id,
+            Description = tile.Description,
+            Color = tile.Color,
+            CreatedAt = tile.CreatedAt,
+        }).ToArray() ?? Wins;
 
     private Task LoadOlderAsync() => Busy ? Task.CompletedTask : OnLoadOlder.InvokeAsync();
 }

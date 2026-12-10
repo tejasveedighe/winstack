@@ -25,7 +25,7 @@ To create and apply a migration manually, install the EF Core CLI and run these 
 
 ```sh
 dotnet tool install --global dotnet-ef --version 10.0.14
-dotnet ef migrations add DescribeYourChange --project WinStack --output-dir Data/Migrations
+dotnet ef migrations add DescribeYourChange --project WinStack --output-dir Migrations
 dotnet ef database update --project WinStack
 ```
 
@@ -70,7 +70,7 @@ WinStack has no authentication. Use a private access layer for remote access. Fo
 
 ## Verification
 
-The xUnit tests use fresh SQLite files and apply the checked-in EF Core migration. They cover validation, ordering, edits, deletes, totals, reopening the database, and loading older wins across timestamp ties.
+Run `dotnet test` from the solution root. The xUnit service tests use fresh SQLite files and apply the checked-in EF Core migrations. The bUnit tests cover the carousel, preview rendering, and stack selection using the same SQLite setup. The browser smoke test below covers the JavaScript transitions and responsive layout.
 
 Run the test service on demand and list its saved reports.
 
@@ -85,9 +85,15 @@ Use **Regular Wins** in the navigation to manage presets. A preset can carry a d
 
 Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
 
-For a browser smoke test, start with an empty storage directory and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering.
+Use **Start a new stack** on the home page to name an empty stack. The previous stack is archived with its wins, and new wins go to the current stack. Reloading the page keeps the current stack. The stacks migration assigns existing wins to **My wins**.
+
+Open **Stacks** in the header to browse stacks in creation order. Use the side previews or dots to select a stack. With a dot focused, use the arrow keys to step through stacks and Home or End to jump to either end. The card shows the win count, creation time, and most frequent win description. Choose **Use** to make that stack current while staying on the carousel. If all stacks have been deleted, choose **Create your first stack** to resume tracking.
+
+For a browser smoke test, start with an empty storage directory and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering. Then start a named stack and verify that the old tiles fade out, the empty foundation drops into view, and the count resets to zero. Reload and confirm the name and empty foundation persist. Add a win and check that the count becomes one. With reduced motion enabled, verify that the change is immediate.
 
 At a viewport around 375 pixels wide, check that the dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
+
+Open **Stacks** after creating a second stack. Check that the current stack is selected and its dot has a ring. Browse with the side previews, dots, arrow keys, and Home and End. Verify that the carousel stops at both ends, that the dots fit at a narrow viewport, and that reduced motion uses a fade. Choose **Use** on the earlier stack and verify that the button and dot ring update on the carousel. Open the home page and reload to confirm it shows the selected stack.
 
 ### Diagnose container requests
 

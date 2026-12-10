@@ -1,0 +1,30 @@
+.stack-neighbor {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--background) 75%, var(--block));
+}
+
+.neighbor-preview {
+    margin-inline: auto;
+    padding-block: .35rem;
+    width: 65%;
+    height: 100%;
+    opacity: .45;
+}
+
+.direction {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    color: var(--text);
+    background: #0002;
+    border: 0;
+    font-size: clamp(1.4rem, 4vw, 2.4rem);
+}
+
+.direction:hover { background: #0005; }
+.direction:focus-visible { outline-offset: -3px; }

@@ -1,0 +1,12 @@
+namespace WinStack.Models;
+
+public sealed class Stack : BaseEntity
+{
+    public const int MaxNameLength = 100;
+
+    public Guid Id { get; init; }
+    public required string Name { get; set; }
+    public DateTime CreatedAt { get; init; }
+    public bool IsArchived { get; set; } = false;
+    public RollOverPeriod RollOverPeriod { get; set; } = RollOverPeriod.None;
+}

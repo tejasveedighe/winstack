@@ -1,0 +1,35 @@
+.stack-pager {
+    --dot-slot: 26px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 2rem;
+    margin-top: 1rem;
+    padding-inline: 1rem;
+}
+
+.dot {
+    flex: 0 0 var(--dot-slot);
+    width: var(--dot-slot);
+    height: 2rem;
+    display: grid;
+    place-items: center;
+    border: 0;
+    padding: 0;
+    background: transparent;
+}
+
+.dot span {
+    width: .64rem;
+    height: .64rem;
+    border: 1px solid var(--secondary);
+    border-radius: 50%;
+}
+
+.dot[aria-current="true"] span { background: var(--secondary); }
+.dot.current-stack span { outline: 1px solid var(--secondary); outline-offset: 3px; }
+
+.edge { position: absolute; color: var(--secondary); pointer-events: none; }
+.edge-start { inset-inline-start: .15rem; }
+.edge-end { inset-inline-end: .15rem; }

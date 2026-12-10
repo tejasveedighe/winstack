@@ -1,0 +1,33 @@
+@using System.Globalization
+@using WinStack.Services
+
+<article class="stack-card" aria-label="@Summary.Name">
+    <div class="portrait" aria-hidden="true">
+        <WinStackView PreviewTiles="Summary.PreviewTiles" Total="Summary.WinCount" />
+    </div>
+    <div class="stack-info">
+        <h2>@Summary.Name</h2>
+        <dl>
+            <dt>Height</dt>
+            <dd>@Summary.WinCount @(Summary.WinCount == 1 ? "win" : "wins")</dd>
+            <dt>Created</dt>
+            <dd>
+                <time datetime="@Summary.CreatedAt.ToString("O", CultureInfo.InvariantCulture)">
+                    <win-local-time>@Summary.CreatedAt.ToString("MMM d, yyyy · h:mm tt 'UTC'", CultureInfo.InvariantCulture)</win-local-time>
+                </time>
+            </dd>
+            <dt>Most repeated win</dt>
+            <dd>@(Summary.MostRepeatedWinDescription is { } description ? $"{description} (x{Summary.MostRepeatedWinCount})" : "No wins yet")</dd>
+        </dl>
+        <button type="button" class="btn win-primary" disabled="@(IsCurrent || Disabled)" @onclick="OnUse">
+            @(IsCurrent ? "Current" : "Use")
+        </button>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public StackSummary Summary { get; set; } = default!;
+    [Parameter] public bool IsCurrent { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnUse { get; set; }
+}

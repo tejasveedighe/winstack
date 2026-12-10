@@ -5,6 +5,8 @@ namespace WinStack.Data;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<Stack> Stacks => Set<Stack>();
+
     public DbSet<Win> Wins => Set<Win>();
 
     public DbSet<RegularWin> RegularWins => Set<RegularWin>();
@@ -22,6 +24,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
             );
 
+        var stack = modelBuilder.Entity<Stack>();
+        stack.HasQueryFilter(item => !item.Deleted);
+        stack.Property(item => item.Name).IsRequired().HasMaxLength(Stack.MaxNameLength);
+        stack.Property(item => item.CreatedAt)
+            .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+        stack.Property(item => item.UpdatedAt)
+            .HasConversion(
+                value => value,
+                value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
+            );
+        stack.HasIndex(item => item.IsArchived).IsUnique().HasFilter("IsArchived = 0 AND Deleted = 0");
+        stack.HasIndex(item => new { item.CreatedAt, item.Id });
+
         var win = modelBuilder.Entity<Win>();
         win.HasQueryFilter(win => !win.Deleted);
         win.Property(x => x.Description).IsRequired().HasMaxLength(Win.MaxDescriptionLength);
@@ -32,6 +47,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 value => value,
                 value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
             );
-        win.HasIndex(x => new { x.CreatedAt, x.Id }).IsDescending(true, true);
+        win.HasOne(x => x.Stack).WithMany().HasForeignKey(x => x.StackId).OnDelete(DeleteBehavior.Restrict);
+        win.HasIndex(x => new { x.StackId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
     }
 }

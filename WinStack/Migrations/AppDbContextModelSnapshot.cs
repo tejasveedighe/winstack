@@ -42,6 +42,43 @@ namespace WinStack.Migrations
                     b.ToTable("RegularWins");
                 });
 
+            modelBuilder.Entity("WinStack.Models.Stack", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Deleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RollOverPeriod")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsArchived")
+                        .IsUnique()
+                        .HasFilter("IsArchived = 0 AND Deleted = 0");
+
+                    b.HasIndex("CreatedAt", "Id");
+
+                    b.ToTable("Stacks");
+                });
+
             modelBuilder.Entity("WinStack.Models.Win", b =>
                 {
                     b.Property<Guid>("Id")
@@ -62,15 +99,29 @@ namespace WinStack.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("StackId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt", "Id")
-                        .IsDescending();
+                    b.HasIndex("StackId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
 
                     b.ToTable("Wins");
+                });
+
+            modelBuilder.Entity("WinStack.Models.Win", b =>
+                {
+                    b.HasOne("WinStack.Models.Stack", "Stack")
+                        .WithMany()
+                        .HasForeignKey("StackId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Stack");
                 });
 #pragma warning restore 612, 618
         }
