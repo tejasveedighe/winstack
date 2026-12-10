@@ -80,6 +80,75 @@ public sealed class StackServiceTests : IAsyncLifetime
         Assert.Empty(window.Stacks);
     }
 
+    [Theory]
+    [InlineData(RollOverPeriod.Daily, 2026, 1, 2, "2026-01-02")]
+    [InlineData(RollOverPeriod.Weekly, 2026, 1, 5, "Week of 2026-01-05")]
+    [InlineData(RollOverPeriod.Monthly, 2028, 3, 1, "2028-03")]
+    [InlineData(RollOverPeriod.Monthly, 2027, 1, 1, "2027-01")]
+    public async Task RollsOverAtLocalMidnight(
+        RollOverPeriod period, int year, int month, int day, string name)
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("Test zone", TimeSpan.FromMinutes(330), "Test zone", "Test zone");
+        var boundary = new DateTimeOffset(year, month, day, 0, 0, 0, zone.BaseUtcOffset);
+        var clock = new TestClock { Now = boundary.AddDays(-1) };
+        var service = new StackService(_factory, clock);
+        var original = await service.CreateAsync("Original");
+        await new WinService(_factory, clock).CreateAsync("Keep this win");
+        Assert.True(await service.SetRollOverPeriodAsync(original.Id, period));
+
+        clock.Now = boundary.AddSeconds(-1);
+        await service.ApplyRollOverAsync(zone);
+        Assert.Equal(original.Id, (await service.ReadCurrentAsync()).Id);
+
+        clock.Now = boundary;
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => service.ApplyRollOverAsync(zone))));
+        await service.ApplyRollOverAsync(zone);
+        var current = await service.ReadCurrentAsync();
+        Assert.NotEqual(original.Id, current.Id);
+        Assert.Equal(name, current.Name);
+        Assert.Equal(period, current.RollOverPeriod);
+        Assert.Equal(boundary.UtcDateTime, current.CreatedAt);
+        var window = await service.GetStackWindowAsync(1);
+        Assert.Collection(window.Stacks,
+            archived =>
+            {
+                Assert.False(archived.IsCurrent);
+                Assert.Equal(1, archived.WinCount);
+            },
+            active =>
+            {
+                Assert.True(active.IsCurrent);
+                Assert.Equal(0, active.WinCount);
+            });
+    }
+
+    [Fact]
+    public async Task AChangedScheduleStartsInTheCurrentPeriodAndSkipsMissedPeriods()
+    {
+        var clock = new TestClock { Now = Epoch };
+        var service = new StackService(_factory, clock);
+        var original = await service.CreateAsync("Original");
+
+        clock.Now = Epoch.AddDays(10);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        Assert.Equal(original.Id, (await service.ReadCurrentAsync()).Id);
+        await service.SetRollOverPeriodAsync(original.Id, RollOverPeriod.Daily);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        Assert.Equal(original.Id, (await service.ReadCurrentAsync()).Id);
+
+        clock.Now = Epoch.AddMonths(1);
+        await service.SetRollOverPeriodAsync(original.Id, RollOverPeriod.Daily);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        var current = await service.ReadCurrentAsync();
+        Assert.Equal("2026-02-01", current.Name);
+        Assert.Equal(2, await service.GetStackCountAsync());
+
+        Assert.True(await service.SetRollOverPeriodAsync(current.Id, RollOverPeriod.None));
+        clock.Now = Epoch.AddMonths(2);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        Assert.Equal(current.Id, (await service.ReadCurrentAsync()).Id);
+    }
+
     [Fact]
     public async Task CountsVisibleWinsPerStackAndReturnsOnlyTheNewestPreviewTiles()
     {
@@ -137,6 +206,13 @@ public sealed class StackServiceTests : IAsyncLifetime
         };
 
     private static Guid Id(int number) => new(number, 1, 0, new byte[8]);
+
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     private sealed class TestFactory(string databasePath) : IDbContextFactory<AppDbContext>
     {

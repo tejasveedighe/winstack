@@ -23,6 +23,7 @@ builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite(
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<WinService>();
 builder.Services.AddScoped<StackService>();
+builder.Services.AddScoped<DialogService>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();

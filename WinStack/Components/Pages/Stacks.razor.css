@@ -8,3 +8,9 @@
     text-align: center;
     margin-bottom: clamp(1rem, 3vw, 2rem);
 }
+
+.stack-settings-button {
+    font-size: 1.15rem;
+    line-height: 1.1;
+    min-height: 2.375rem;
+}

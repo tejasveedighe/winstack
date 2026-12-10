@@ -41,7 +41,7 @@
     margin: 0 0 .55rem;
 }
 
-.stack-info button {
+.stack-info .win-primary {
     min-width: min(100%, 7rem);
 }
 

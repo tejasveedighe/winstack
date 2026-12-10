@@ -1,0 +1,3 @@
+.stack-settings-dialog {
+    width: min(24rem, calc(100% - 2rem));
+}

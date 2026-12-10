@@ -5,6 +5,7 @@
 @inject IJSRuntime JS
 @inject WinService Wins
 @inject StackService Stacks
+@inject DialogService Dialogs
 @inject ILogger<Home> Logger
 
 <PageTitle>WinStack — A personal accomplishment tracker</PageTitle>
@@ -19,8 +20,6 @@
         <button type="button" class="btn win-primary" data-win-open disabled="@RecordingDisabled" @onclick="OpenAsync">
             <span aria-hidden="true">+</span> Add Win
         </button>
-        <button type="button" class="btn btn-outline-light" data-stack-open @ref="_stackOpener"
-                disabled="@RecordingDisabled" @onclick="OpenStackDialogAsync">Start a new stack</button>
     </div>
 
     <div class="win-stage w-100">
@@ -58,22 +57,13 @@
 
     <AddWinDialog @ref="_dialog" RegularWins="_regularWins" Saving="_busy" Error="@_saveError" OnSubmit="CreateAsync" />
 
-    <dialog class="new-stack-dialog" aria-labelledby="new-stack-title" aria-busy="@(_busy ? "true" : "false")">
-        <form @onsubmit="StartStackAsync" @onsubmit:preventDefault>
-            <h2 id="new-stack-title" class="h4">Start a new stack</h2>
-            <label for="new-stack-name" class="form-label">Stack name</label>
-            <input id="new-stack-name" class="form-control" @bind="_stackName" @bind:event="oninput"
-                   maxlength="@Stack.MaxNameLength" required autofocus />
-            @if (_stackError is not null)
-            {
-                <p class="mt-2 mb-0" role="alert">@_stackError</p>
-            }
-            <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-                <button type="button" class="btn btn-outline-light" disabled="@_busy" @onclick="CloseStackDialogAsync">Cancel</button>
-                <button type="submit" class="btn win-primary" disabled="@_busy">Start stack</button>
-            </div>
-        </form>
-    </dialog>
+    <button type="button" class="btn win-primary add-stack-button" data-stack-open @ref="_stackOpener"
+            aria-controls="new-stack-drawer" aria-haspopup="dialog"
+            disabled="@RecordingDisabled" @onclick="OpenStackDrawerAsync">
+        <span aria-hidden="true">+</span> Add Stack
+    </button>
+
+    <AddStackDialog @ref="_stackDialog" Saving="_busy" Error="@_stackError" OnSubmit="StartStackAsync" />
 </main>
 
 @code {
@@ -82,7 +72,7 @@
     private ElementReference _home;
     private ElementReference _stackOpener;
     private Stack? _currentStack;
-    private string _stackName = "";
+    private AddStackDialog _stackDialog = default!;
     private string? _stackError;
     private bool _dropFoundation;
     private bool _focusStackOpener;
@@ -162,20 +152,17 @@
         }
     }
 
-    private async Task OpenStackDialogAsync()
+    private async Task OpenStackDrawerAsync()
     {
         if (RecordingDisabled)
             return;
 
-        _stackName = "";
+        _stackDialog.Reset();
         _stackError = null;
-        await _animation!.InvokeVoidAsync("openStackDialog");
+        await Dialogs.OpenAsync<AddStackDialog>(_stackOpener);
     }
 
-    private Task CloseStackDialogAsync() =>
-        _animation!.InvokeVoidAsync("closeStackDialog").AsTask();
-
-    private async Task StartStackAsync()
+    private async Task StartStackAsync((string Name, RollOverPeriod Period) input)
     {
         if (RecordingDisabled)
             return;
@@ -184,10 +171,10 @@
         _stackError = null;
         try
         {
-            var stack = await Stacks.CreateAsync(_stackName);
+            var stack = await Stacks.CreateAsync(input.Name, input.Period);
             try
             {
-                await CloseStackDialogAsync();
+                await Dialogs.CloseAsync<AddStackDialog>();
                 await _animation!.InvokeVoidAsync("fadeStack");
             }
             catch (JSException ex)

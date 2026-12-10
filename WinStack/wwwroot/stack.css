@@ -11,7 +11,7 @@ body {
     --stack-width: 32.5rem;
     max-width: calc(var(--stack-width) + 2rem);
     padding-inline: 1rem;
-    padding-bottom: 4rem;
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .win-toolbar {
@@ -150,17 +150,21 @@ body {
     max-width: 100%;
 }
 
-.new-stack-dialog {
-    width: min(26rem, calc(100% - 2rem));
-    margin: auto;
-    padding: 1.25rem;
-    color: var(--text);
-    background: #202922;
-    border: 1px solid #536b5a;
-    border-radius: .5rem;
+.add-stack-button {
+    position: fixed;
+    right: calc(1rem + env(safe-area-inset-right, 0px));
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 10;
+    min-height: 2.75rem;
+    box-shadow: 0 .25rem .75rem #0006;
 }
 
-.new-stack-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.new-stack-drawer {
+    --bs-drawer-width: 26rem;
+    --bs-drawer-bg: #202922;
+    --bs-drawer-color: var(--text);
+    --bs-drawer-border-color: #536b5a;
+}
 
 @media (prefers-reduced-motion: no-preference) {
     .stack-foundation-drop { animation: stack-foundation-drop 420ms both; }

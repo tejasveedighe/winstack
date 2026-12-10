@@ -1,6 +1,52 @@
-﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
-    </Found>
-</Router>
+﻿@using WinStack.Services
+@inject StackService Stacks
+@inject IJSRuntime JS
+@inject ILogger<Routes> Logger
+
+@if (RendererInfo.IsInteractive && !_ready)
+{
+    <p role="status">Loading WinStack…</p>
+}
+else
+{
+    @if (_rollOverError)
+    {
+        <p class="feedback" role="alert">Could not check stack rollover. Reload the page to try again.</p>
+    }
+    <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+    </Router>
+}
+
+@code {
+    private bool _ready;
+    private bool _rollOverError;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/browser-time-zone.js");
+            var id = await module.InvokeAsync<string>("getTimeZone");
+            await Stacks.ApplyRollOverAsync(TimeZoneInfo.FindSystemTimeZoneById(id));
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not check stack rollover");
+            _rollOverError = true;
+        }
+
+        _ready = true;
+        StateHasChanged();
+    }
+}

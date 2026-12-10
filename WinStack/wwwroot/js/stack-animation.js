@@ -26,8 +26,6 @@ function boundaryMotion(index, progress, bottomIndex) {
 
 export function connect(home, callback) {
     const dialog = home.querySelector(".win-dialog");
-    const stackDialog = home.querySelector(".new-stack-dialog");
-    const stackOpener = home.querySelector("[data-stack-open]");
     const opener = home.querySelector("[data-win-open]");
     const input = dialog.querySelector("#add-win-description");
     const modal = new Dialog(dialog);
@@ -48,14 +46,6 @@ export function connect(home, callback) {
         }
     });
     menus.observe(home, { childList: true, subtree: true });
-
-    stackDialog.addEventListener("cancel", event => {
-        if (stackDialog.getAttribute("aria-busy") === "true") event.preventDefault();
-    }, { signal });
-
-    stackDialog.addEventListener("close", () => {
-        if (!stackOpener.disabled) stackOpener.focus({ preventScroll: true });
-    }, { signal });
 
     dialog.addEventListener("shown.bs.dialog", () => {
         input.focus();
@@ -95,12 +85,6 @@ export function connect(home, callback) {
     }
 
     return {
-        openStackDialog() {
-            if (!stackDialog.open) stackDialog.showModal();
-        },
-        closeStackDialog() {
-            stackDialog.close();
-        },
         async fadeStack() {
             const stack = home.querySelector(".win-stack");
             if (!stack || reducedMotion.matches) return;

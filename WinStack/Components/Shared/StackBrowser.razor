@@ -43,7 +43,8 @@
                     {
                         <StackCard @key="stack.Id" Summary="stack" IsCurrent="@(_total == 1 || _displayed == _current)"
                                    Disabled="@(!RendererInfo.IsInteractive || _saving || _selected != _displayed)"
-                                   OnUse="() => UseAsync(stack.Id, _displayed)" />
+                                   OnUse="() => UseAsync(stack.Id, _displayed)"
+                                   Settings="@(_selected == _displayed ? Settings : null)" />
                     }
                     else
                     {
@@ -77,6 +78,8 @@
 </section>
 
 @code {
+    [Parameter] public RenderFragment<StackSummary>? Settings { get; set; }
+
     private ElementReference _browser;
     private IJSObjectReference? _module;
     private IJSObjectReference? _animation;

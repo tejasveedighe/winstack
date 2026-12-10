@@ -31,6 +31,10 @@ dotnet ef database update --project WinStack
 
 Win numbers are positions in the current stack and close up after a deletion. Timestamps are stored in UTC. The browser formats them using its locale and time zone.
 
+In **Add Stack**, choose **None**, **Daily**, **Weekly**, or **Monthly** under **Rollover period**. The default is **None**. To change an existing stack’s schedule, browse to that stack on **Stacks**, open its settings with the gear button, choose a period, and select **Save**. Changing the setting or making an older stack current starts its schedule in the period underway.
+
+WinStack checks for rollover when the app opens or reloads in the browser. Boundaries use the browser’s time zone. Days start at local midnight, weeks start Monday at local midnight, and months start at local midnight on the first. After a boundary, WinStack archives the previous stack with its wins and creates one empty current stack with the same schedule. If several periods elapsed, it creates only the stack for the period underway. Reloads within that period keep the same stack. Names use `YYYY-MM-DD` for days, `Week of YYYY-MM-DD` with the Monday date for weeks, and `YYYY-MM` for months.
+
 ## Run with Podman
 
 ### Native pod with a test gate
@@ -85,15 +89,17 @@ Use **Regular Wins** in the navigation to manage presets. A preset can carry a d
 
 Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
 
-Use **Start a new stack** on the home page to name an empty stack. The previous stack is archived with its wins, and new wins go to the current stack. Reloading the page keeps the current stack. The stacks migration assigns existing wins to **My wins**.
+Choose **Add Stack** at the bottom-right of the home page and enter a name in the drawer. The previous stack is archived with its wins, and new wins go to the current stack. Reloading the page keeps the current stack. The stacks migration assigns existing wins to **My wins**.
 
 Open **Stacks** in the header to browse stacks in creation order. Use the side previews or dots to select a stack. With a dot focused, use the arrow keys to step through stacks and Home or End to jump to either end. The card shows the win count, creation time, and most frequent win description. Choose **Use** to make that stack current while staying on the carousel. If all stacks have been deleted, choose **Create your first stack** to resume tracking.
 
-For a browser smoke test, start with an empty storage directory and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering. Then start a named stack and verify that the old tiles fade out, the empty foundation drops into view, and the count resets to zero. Reload and confirm the name and empty foundation persist. Add a win and check that the count becomes one. With reduced motion enabled, verify that the change is immediate.
+For a browser smoke test, start with an empty storage directory and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering. Then open **Add Stack** at the bottom-right. Check that the drawer opens from the right, focuses the name field, and returns focus to the button after Cancel or Escape. Reopen it, create a named stack, and verify that the old tiles fade out, the empty foundation drops into view, and the count resets to zero. Reload and confirm the name and empty foundation persist. Add a win and check that the count becomes one. With reduced motion enabled, verify that the change is immediate.
 
 At a viewport around 375 pixels wide, check that the dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
 
 Open **Stacks** after creating a second stack. Check that the current stack is selected and its dot has a ring. Browse with the side previews, dots, arrow keys, and Home and End. Verify that the carousel stops at both ends, that the dots fit at a narrow viewport, and that reduced motion uses a fade. Choose **Use** on the earlier stack and verify that the button and dot ring update on the carousel. Open the home page and reload to confirm it shows the selected stack.
+
+In **Add Stack**, verify that the rollover dropdown defaults to **None** and lists all four periods. Create a stack with **Daily**, then open its gear on **Stacks** and verify that the settings dialog shows **Daily**. Change the setting and cancel to confirm the saved value stays the same, then repeat and save to confirm it persists. With **Daily** saved, reload after the next local midnight and verify that the new current stack has today’s date and zero wins. Reload again and confirm there is still just one new stack and the previous stack retains its wins.
 
 ### Diagnose container requests
 

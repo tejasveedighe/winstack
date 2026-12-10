@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using WinStack.Data;
@@ -34,6 +35,61 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
     {
         await using var db = await factory.CreateDbContextAsync();
         return await Current(db).SingleAsync();
+    }
+
+    public async Task<Stack?> FindAsync(Guid id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Stacks.AsNoTracking().SingleOrDefaultAsync(stack => stack.Id == id);
+    }
+
+    public async Task<bool> SetRollOverPeriodAsync(Guid id, RollOverPeriod period)
+    {
+        if (!Enum.IsDefined(period))
+            throw new ArgumentOutOfRangeException(nameof(period));
+        await using var db = await factory.CreateDbContextAsync();
+        var now = clock.GetUtcNow().UtcDateTime;
+        return await db.Stacks.Where(stack => stack.Id == id).ExecuteUpdateAsync(update => update
+            .SetProperty(stack => stack.UpdatedAt, stack => stack.RollOverPeriod == period ? stack.UpdatedAt : now)
+            .SetProperty(stack => stack.RollOverPeriod, period)) == 1;
+    }
+
+    public async Task ApplyRollOverAsync(TimeZoneInfo timeZone)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        // SQLite takes the write reservation before reading the current stack.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var current = await Current(db).SingleOrDefaultAsync();
+        if (current is null || current.RollOverPeriod == RollOverPeriod.None)
+            return;
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var period = current.RollOverPeriod;
+        var start = GetPeriodStart(now, timeZone, period);
+        var previousStart = GetPeriodStart(current.UpdatedAt ?? current.CreatedAt, timeZone, period);
+        if (start <= previousStart)
+            return;
+
+        var name = period switch
+        {
+            RollOverPeriod.Weekly => "Week of " + start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            RollOverPeriod.Monthly => start.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            _ => start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        };
+        await ReplaceCurrentAsync(db, name, now, period);
+        await transaction.CommitAsync();
+    }
+
+    private static DateOnly GetPeriodStart(DateTime utc, TimeZoneInfo timeZone, RollOverPeriod period)
+    {
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone));
+        return period switch
+        {
+            RollOverPeriod.Daily => date,
+            RollOverPeriod.Weekly => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),
+            RollOverPeriod.Monthly => new DateOnly(date.Year, date.Month, 1),
+            _ => throw new ArgumentOutOfRangeException(nameof(period)),
+        };
     }
 
     public async Task<int> GetStackCountAsync(CancellationToken cancellationToken = default)
@@ -144,8 +200,11 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         return true;
     }
 
-    public async Task<Stack> CreateAsync(string name)
+    public async Task<Stack> CreateAsync(string name, RollOverPeriod period = RollOverPeriod.None)
     {
+        if (!Enum.IsDefined(period))
+            throw new ArgumentOutOfRangeException(nameof(period));
+
         var trimmed = name.Trim();
         if (trimmed.Length == 0)
             throw new ArgumentException("Enter a stack name.");
@@ -155,6 +214,14 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         await using var db = await factory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var now = clock.GetUtcNow().UtcDateTime;
+        var stack = await ReplaceCurrentAsync(db, trimmed, now, period);
+        await transaction.CommitAsync();
+        return stack;
+    }
+
+    private static async Task<Stack> ReplaceCurrentAsync(
+        AppDbContext db, string name, DateTime now, RollOverPeriod period)
+    {
         await Current(db).ExecuteUpdateAsync(update => update
             .SetProperty(stack => stack.IsArchived, true)
             .SetProperty(stack => stack.UpdatedAt, now));
@@ -162,13 +229,13 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         var stack = new Stack
         {
             Id = Guid.CreateVersion7(),
-            Name = trimmed,
+            Name = name,
             CreatedAt = now,
             UpdatedAt = now,
+            RollOverPeriod = period,
         };
         db.Stacks.Add(stack);
         await db.SaveChangesAsync();
-        await transaction.CommitAsync();
         return stack;
     }
 }

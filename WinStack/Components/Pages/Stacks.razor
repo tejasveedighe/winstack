@@ -1,8 +1,54 @@
 @page "/stacks"
+@using WinStack.Services
+@inject ILogger<Stacks> Logger
 
 <PageTitle>Stacks — WinStack</PageTitle>
 
 <main class="stack-library">
     <h1>Stacks</h1>
-    <StackBrowser />
+    <StackBrowser>
+        <Settings Context="stack">
+            <button type="button" class="btn btn-outline-light stack-settings-button ms-2"
+                    @ref="_settingsOpener" disabled="@(!RendererInfo.IsInteractive || _openingSettings)"
+                    aria-label="@($"Rollover settings for {stack.Name}")" aria-haspopup="dialog"
+                    aria-controls="stack-settings-dialog" @onclick="() => OpenSettingsAsync(stack.Id)">
+                <span aria-hidden="true">⚙</span>
+            </button>
+        </Settings>
+    </StackBrowser>
+    @if (_error is not null)
+    {
+        <p class="feedback" role="alert">@_error</p>
+    }
+    <StackSettingsDialog @ref="_settings" />
 </main>
+
+@code {
+    private StackSettingsDialog _settings = default!;
+    private ElementReference _settingsOpener;
+    private bool _openingSettings;
+    private string? _error;
+
+    private async Task OpenSettingsAsync(Guid id)
+    {
+        if (_openingSettings)
+            return;
+
+        _openingSettings = true;
+        _error = null;
+        try
+        {
+            if (!await _settings.OpenAsync(id, _settingsOpener))
+                _error = "This stack is no longer available. Reload to update the list.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not open rollover settings for stack {StackId}", id);
+            _error = "Could not open rollover settings. Try again.";
+        }
+        finally
+        {
+            _openingSettings = false;
+        }
+    }
+}

@@ -1,0 +1,71 @@
+@using WinStack.Services
+@inject StackService Stacks
+@inject DialogService Dialogs
+@inject ILogger<StackSettingsDialog> Logger
+
+<dialog id="stack-settings-dialog" class="dialog win-dialog stack-settings-dialog"
+        data-dialog="@nameof(StackSettingsDialog)" aria-labelledby="stack-settings-title"
+        aria-busy="@(_saving ? "true" : "false")">
+    <form class="dialog-content" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <div class="dialog-header">
+            <h2 id="stack-settings-title" class="dialog-title h5">Stack settings</h2>
+        </div>
+        <div class="dialog-body">
+            <p>@_stack?.Name</p>
+            <RollOverSelect Id="stack-settings-rollover" @bind-Period="_period" Disabled="_saving" />
+            @if (_error is not null)
+            {
+                <p class="feedback mt-2 mb-0" role="alert">@_error</p>
+            }
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn btn-outline-light" data-bs-dismiss="dialog" disabled="@_saving">Cancel</button>
+            <button type="submit" class="btn win-primary" disabled="@_saving">Save</button>
+        </div>
+    </form>
+</dialog>
+
+@code {
+    private Stack? _stack;
+    private RollOverPeriod _period;
+    private bool _saving;
+    private string? _error;
+
+    public async Task<bool> OpenAsync(Guid id, ElementReference opener)
+    {
+        _stack = await Stacks.FindAsync(id);
+        if (_stack is null)
+            return false;
+
+        _period = _stack.RollOverPeriod;
+        _error = null;
+        StateHasChanged();
+        await Dialogs.OpenAsync<StackSettingsDialog>(opener);
+        return true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _stack is not { } stack)
+            return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            if (await Stacks.SetRollOverPeriodAsync(stack.Id, _period))
+                await Dialogs.CloseAsync<StackSettingsDialog>();
+            else
+                _error = "This stack is no longer available.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not save rollover settings for stack {StackId}", stack.Id);
+            _error = "Could not save the rollover period. Try again.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -1,0 +1,43 @@
+<dialog id="new-stack-drawer" class="drawer drawer-end new-stack-drawer" data-dialog="@nameof(AddStackDialog)"
+        aria-labelledby="new-stack-title" aria-busy="@(Saving ? "true" : "false")">
+    <div class="drawer-header">
+        <h2 id="new-stack-title" class="drawer-title h4">Add Stack</h2>
+    </div>
+    <div class="drawer-body">
+        <form @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+            <div class="mb-3">
+                <label for="new-stack-name" class="form-label">Stack name</label>
+                <input id="new-stack-name" class="form-control" @bind="_name" @bind:event="oninput"
+                       maxlength="@Stack.MaxNameLength" readonly="@Saving" required autofocus />
+            </div>
+            <RollOverSelect Id="new-stack-rollover" @bind-Period="_period" Disabled="Saving" />
+            @if (Error is not null)
+            {
+                <p class="mt-2 mb-0" role="alert">@Error</p>
+            }
+            <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-outline-light" disabled="@Saving"
+                        data-bs-dismiss="drawer">Cancel</button>
+                <button type="submit" class="btn win-primary" disabled="@Saving">Create stack</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+@code {
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<(string Name, RollOverPeriod Period)> OnSubmit { get; set; }
+
+    private string _name = "";
+    private RollOverPeriod _period = RollOverPeriod.None;
+
+    public void Reset()
+    {
+        _name = "";
+        _period = RollOverPeriod.None;
+        StateHasChanged();
+    }
+
+    private Task SubmitAsync() => Saving ? Task.CompletedTask : OnSubmit.InvokeAsync((_name, _period));
+}
