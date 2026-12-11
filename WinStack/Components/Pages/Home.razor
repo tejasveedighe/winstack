@@ -57,13 +57,22 @@
 
     <AddWinDialog @ref="_dialog" RegularWins="_regularWins" Saving="_busy" Error="@_saveError" OnSubmit="CreateAsync" />
 
-    <button type="button" class="btn win-primary add-stack-button" data-stack-open @ref="_stackOpener"
-            aria-controls="new-stack-drawer" aria-haspopup="dialog"
-            disabled="@RecordingDisabled" @onclick="OpenStackDrawerAsync">
-        <span aria-hidden="true">+</span> Add Stack
-    </button>
+    <div class="stack-actions">
+        <button type="button" class="btn win-primary stack-actions-toggle" data-bs-toggle="menu"
+                data-bs-placement="top-end" @ref="_stackOpener" aria-controls="stack-actions-menu"
+                aria-expanded="false" aria-label="Stack actions" disabled="@RecordingDisabled">
+            <span aria-hidden="true">☰</span> Menu
+        </button>
+        <ul class="menu" id="stack-actions-menu">
+            <li><button type="button" class="menu-item" aria-controls="new-stack-drawer" aria-haspopup="dialog"
+                        @onclick="OpenStackDrawerAsync">Add Stack</button></li>
+            <li><button type="button" class="menu-item" aria-controls="stack-settings-dialog" aria-haspopup="dialog"
+                        @onclick="OpenStackSettingsAsync">Settings</button></li>
+        </ul>
+    </div>
 
     <AddStackDialog @ref="_stackDialog" Saving="_busy" Error="@_stackError" OnSubmit="StartStackAsync" />
+    <StackSettingsDialog @ref="_stackSettings" />
 </main>
 
 @code {
@@ -73,6 +82,7 @@
     private ElementReference _stackOpener;
     private Stack? _currentStack;
     private AddStackDialog _stackDialog = default!;
+    private StackSettingsDialog _stackSettings = default!;
     private string? _stackError;
     private bool _dropFoundation;
     private bool _focusStackOpener;
@@ -160,6 +170,24 @@
         _stackDialog.Reset();
         _stackError = null;
         await Dialogs.OpenAsync<AddStackDialog>(_stackOpener);
+    }
+
+    private async Task OpenStackSettingsAsync()
+    {
+        if (RecordingDisabled || _currentStack is not { } stack)
+            return;
+
+        _error = null;
+        try
+        {
+            if (!await _stackSettings.OpenAsync(stack.Id, _stackOpener))
+                _error = "This stack is no longer available. Reload to update it.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not open rollover settings for stack {StackId}", stack.Id);
+            _error = "Could not open rollover settings. Try again.";
+        }
     }
 
     private async Task StartStackAsync((string Name, RollOverPeriod Period) input)

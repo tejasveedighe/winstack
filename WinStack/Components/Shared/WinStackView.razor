@@ -1,26 +1,28 @@
 @using WinStack.Services
 
 <div class="@(Compact ? "win-stack compact-stack" : "win-stack")">
-    @if (_tiles.Count > 0)
-    {
-        <ol class="blocks" reversed start="@Total" aria-label="Accomplishments">
-            @for (var index = 0; index < _tiles.Count; index++)
-            {
-                var win = _tiles[index];
-                <WinBlock @key="win.Id" Win="win" Number="@(Total - index)"
-                          Compact="Compact" Busy="Busy"
-                          OnEdit="OnEdit" OnSetColor="OnSetColor" OnDelete="OnDelete" />
-            }
-        </ol>
-    }
-    @if (!Compact && Total == 0 && !HasPendingWin)
-    {
-        <p class="empty-state">Add your first win!</p>
-    }
-    @if (Compact || Total > 0 || HasPendingWin || ShowEmptyFoundation)
-    {
-        <div class="foundation win-stack-foundation @(!Compact && DropFoundation ? "stack-foundation-drop" : null)" aria-hidden="true"></div>
-    }
+    <div class="stack-body">
+        @if (_tiles.Count > 0)
+        {
+            <ol class="blocks" reversed start="@Total" aria-label="Accomplishments">
+                @for (var index = 0; index < _tiles.Count; index++)
+                {
+                    var win = _tiles[index];
+                    <WinBlock @key="win.Id" Win="win" Number="@(Total - index)"
+                              Compact="Compact" Busy="Busy"
+                              OnEdit="OnEdit" OnSetColor="OnSetColor" OnDelete="OnDelete" />
+                }
+            </ol>
+        }
+        @if (!Compact && Total == 0 && !HasPendingWin && ShowEmptyPrompt)
+        {
+            <p class="empty-state">Add your first win!</p>
+        }
+        @if (Compact || Total > 0 || HasPendingWin || ShowEmptyFoundation)
+        {
+            <div class="foundation win-stack-foundation @(!Compact && DropFoundation ? "stack-foundation-drop" : null)" aria-hidden="true"></div>
+        }
+    </div>
     @if (!Compact && _tiles.Count < Total)
     {
         <div class="older-row">
@@ -37,6 +39,7 @@
     [Parameter] public int Total { get; set; }
     [Parameter] public bool HasPendingWin { get; set; }
     [Parameter] public bool ShowEmptyFoundation { get; set; }
+    [Parameter] public bool ShowEmptyPrompt { get; set; } = true;
     [Parameter] public bool DropFoundation { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool LoadingOlder { get; set; }

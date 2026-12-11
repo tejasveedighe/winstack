@@ -9,4 +9,6 @@ public sealed class Stack : BaseEntity
     public DateTime CreatedAt { get; init; }
     public bool IsArchived { get; set; } = false;
     public RollOverPeriod RollOverPeriod { get; set; } = RollOverPeriod.None;
+    public Guid? VersionRootId { get; init; }
+    public int VersionNumber { get; init; } = 1;
 }

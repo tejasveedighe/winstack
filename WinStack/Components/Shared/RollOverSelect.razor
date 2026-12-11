@@ -1,14 +1,16 @@
-<label for="@Id" class="form-label">Rollover period</label>
-<select id="@Id" class="form-select" @bind:get="Period" @bind:set="PeriodChanged.InvokeAsync" disabled="@Disabled">
+<div class="form-group">
+  <label for="@Id" class="form-label">Rollover period</label>
+  <select id="@Id" class="form-select" @bind:get="Period" @bind:set="PeriodChanged.InvokeAsync" disabled="@Disabled">
     @foreach (var period in Enum.GetValues<RollOverPeriod>())
     {
-        <option value="@period">@period</option>
+      <option value="@period">@period</option>
     }
-</select>
+  </select>
+</div>
 
 @code {
-    [Parameter, EditorRequired] public string Id { get; set; } = "";
-    [Parameter] public RollOverPeriod Period { get; set; }
-    [Parameter] public EventCallback<RollOverPeriod> PeriodChanged { get; set; }
-    [Parameter] public bool Disabled { get; set; }
+  [Parameter, EditorRequired] public string Id { get; set; } = "";
+  [Parameter] public RollOverPeriod Period { get; set; }
+  [Parameter] public EventCallback<RollOverPeriod> PeriodChanged { get; set; }
+  [Parameter] public bool Disabled { get; set; }
 }

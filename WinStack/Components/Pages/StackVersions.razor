@@ -1,0 +1,349 @@
+@page "/stacks/{StackId:guid}/versions/{Number:int?}"
+@using System.Globalization
+@implements IAsyncDisposable
+@using WinStack.Services
+@inject StackService Stacks
+@inject WinService Wins
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject ILogger<StackVersions> Logger
+
+<PageTitle>Stack versions — WinStack</PageTitle>
+
+<main class="versions-page">
+    <header class="d-flex align-items-center flex-wrap gap-3 mb-4">
+        <a class="btn btn-outline-light" href="/stacks"><span aria-hidden="true">←</span> Back</a>
+        <h1 class="mb-0">Stack versions</h1>
+    </header>
+
+    @if (_error is not null)
+    {
+        <p class="feedback" role="alert">@_error</p>
+    }
+    @if (_loading)
+    {
+        <p role="status">Loading stack version…</p>
+    }
+
+    @if (_versions is { } versions && _selected is { } selected && _wins is { } wins)
+    {
+        <div class="versions-layout">
+            <aside class="versions-card stack-details">
+                <h2>@versions.Root.Name</h2>
+                <dl class="mb-0">
+                    <dt>Created</dt>
+                    <dd><time datetime="@versions.Root.CreatedAt.ToString("O", CultureInfo.InvariantCulture)">
+                        @LocalDate(versions.Root.CreatedAt).ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
+                    </time></dd>
+                    <dt>Versions</dt>
+                    <dd>@versions.Total</dd>
+                    <dt>Rollover period</dt>
+                    <dd>@versions.Period</dd>
+                </dl>
+            </aside>
+
+            <div class="versions-content">
+                <section class="versions-card version-detail" @ref="_preview" aria-label="@($"Version {selected.VersionNumber}")">
+                    <p class="win-summary mb-0" aria-live="polite">@Summary(wins.Total, !selected.IsArchived)</p>
+                    <div class="version-stack">
+                        <WinStackView @key="selected.Id" Wins="wins.Wins" Total="wins.Total"
+                                      ShowEmptyPrompt="false" ShowEmptyFoundation="true"
+                                      Busy="@(!RendererInfo.IsInteractive || _busy || _loading || _needsRefresh)"
+                                      LoadingOlder="_loadingOlder" OnLoadOlder="LoadOlderAsync"
+                                      OnEdit="EditAsync" OnSetColor="SetColorAsync" OnDelete="DeleteAsync" />
+                    </div>
+                </section>
+
+                <nav class="version-navigation" aria-label="Stack versions">
+                    @if (selected.VersionNumber > 1)
+                    {
+                        <a class="btn btn-outline-light" aria-label="Previous version" href="@VersionUrl(versions.Root.Id, selected.VersionNumber - 1)">‹</a>
+                    }
+                    else
+                    {
+                        <button class="btn btn-outline-light" aria-label="Previous version" disabled>‹</button>
+                    }
+
+                    <div class="version-chips" @ref="_chips">
+                        @foreach (var version in versions.Versions)
+                        {
+                            var active = version.Id == selected.Id;
+                            <a @key="version.Id" class="btn version-chip @(active ? "btn-light" : "btn-outline-light")"
+                               aria-current="@(active ? "page" : null)" href="@VersionUrl(versions.Root.Id, version.VersionNumber)">
+                                <span class="version-label">
+                                    <span>@($"v{version.VersionNumber}")</span>
+                                    <small>@ChipDate(version)</small>
+                                </span>
+                                @if (!version.IsArchived)
+                                {
+                                    <span class="badge text-bg-success">Current</span>
+                                }
+                            </a>
+                        }
+                    </div>
+
+                    @if (selected.VersionNumber < versions.Total)
+                    {
+                        <a class="btn btn-outline-light" aria-label="Next version" href="@VersionUrl(versions.Root.Id, selected.VersionNumber + 1)">›</a>
+                    }
+                    else
+                    {
+                        <button class="btn btn-outline-light" aria-label="Next version" disabled>›</button>
+                    }
+                </nav>
+            </div>
+        </div>
+    }
+</main>
+
+@code {
+    [Parameter] public Guid StackId { get; set; }
+    [Parameter] public int? Number { get; set; }
+    [CascadingParameter] public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
+
+    private StackVersionWindow? _versions;
+    private Stack? _selected;
+    private WinWindow? _wins;
+    private bool _loading;
+    private bool _busy;
+    private bool _loadingOlder;
+    private bool _needsRefresh;
+    private int _request;
+    private ElementReference _chips;
+    private ElementReference _preview;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _previewObserver;
+    private Guid? _revealed;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var request = ++_request;
+        var stackId = StackId;
+        var number = Number;
+        var cached = _versions?.Root.Id == stackId ? _versions : null;
+        if (cached is null)
+        {
+            _versions = null;
+            _selected = null;
+            _wins = null;
+        }
+
+        _loading = true;
+        _error = null;
+        try
+        {
+            var versions = number is { } target && cached is not null && HasNeighborhood(cached, target)
+                ? cached with { SelectedNumber = target }
+                : await Stacks.GetVersionsWindowAsync(stackId, number);
+            if (request != _request)
+                return;
+
+            var selected = versions?.Versions.SingleOrDefault(item => item.VersionNumber == versions.SelectedNumber);
+            if (versions is null || selected is null)
+            {
+                _versions = null;
+                _error = versions is null ? "This stack could not be found." : "This version could not be found.";
+                return;
+            }
+
+            if (_selected?.Id != selected.Id || _wins is null || _needsRefresh)
+            {
+                var wins = await Wins.ReadAsync(WinService.PageSize, selected.Id);
+                if (request != _request)
+                    return;
+                _wins = wins;
+                _needsRefresh = false;
+            }
+
+            _selected = selected;
+            _versions = versions;
+        }
+        catch (Exception ex)
+        {
+            if (request == _request)
+            {
+                Logger.LogError(ex, "Could not open version {Number} of stack {StackId}", number, stackId);
+                _versions = null;
+                _error = "Could not load this version. Reload the page to try again.";
+            }
+        }
+        finally
+        {
+            if (request == _request)
+                _loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_versions is null)
+        {
+            _revealed = null;
+            if (_previewObserver is not null)
+                await DisposePreviewObserverAsync();
+            return;
+        }
+
+        if (_loading || _selected is not { } selected)
+            return;
+
+        var versions = _versions;
+
+        if (Number is null || StackId != versions.Root.Id)
+        {
+            Navigation.NavigateTo(VersionUrl(versions.Root.Id, selected.VersionNumber), replace: true);
+            return;
+        }
+
+        if (_revealed == selected.Id)
+            return;
+
+        _revealed = selected.Id;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/stack-versions.js");
+            if (_previewObserver is not null)
+                await DisposePreviewObserverAsync();
+
+            _previewObserver = await _module.InvokeAsync<IJSObjectReference>("connectPreview", _preview);
+            await _module.InvokeVoidAsync("revealSelected", _chips, _preview);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogDebug(ex, "Could not scroll to the selected stack version");
+        }
+    }
+
+    private async Task DisposePreviewObserverAsync()
+    {
+        var observer = _previewObserver!;
+        _previewObserver = null;
+        await observer.InvokeVoidAsync("dispose");
+        await observer.DisposeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_previewObserver is not null)
+                await DisposePreviewObserverAsync();
+            if (_module is not null)
+                await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private static bool HasNeighborhood(StackVersionWindow versions, int number) =>
+        number >= 1 && number <= versions.Total
+        && versions.Versions[0].VersionNumber <= Math.Max(1, number - 5)
+        && versions.Versions[^1].VersionNumber >= Math.Min(versions.Total, (long)number + 5);
+
+    private static string VersionUrl(Guid id, int number) => $"/stacks/{id}/versions/{number}";
+
+    private static string Summary(int total, bool current)
+    {
+        var wins = total == 1 ? "win" : "wins";
+        return current ? $"You have {total} {wins} so far" : $"You had {total} {wins}";
+    }
+
+    private DateOnly LocalDate(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZone));
+
+    private string ChipDate(Stack version)
+    {
+        var date = LocalDate(version.CreatedAt);
+        if (version.RollOverPeriod == RollOverPeriod.Monthly)
+            return date.ToString("MMM yyyy", CultureInfo.InvariantCulture);
+        if (version.RollOverPeriod != RollOverPeriod.Weekly)
+            return date.ToString("MMM d", CultureInfo.InvariantCulture);
+
+        var start = date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+        var end = start.AddDays(6);
+        var endLabel = end.ToString(start.Month == end.Month ? "%d" : "MMM d", CultureInfo.InvariantCulture);
+        return $"{start.ToString("MMM d", CultureInfo.InvariantCulture)}–{endLabel}";
+    }
+
+    private Task<bool> EditAsync((Guid Id, string Description) edit) =>
+        ChangeWinAsync(() => Wins.EditAsync(edit.Id, edit.Description), "Could not update your win.");
+
+    private Task<bool> SetColorAsync((Guid Id, string? Color) change) =>
+        ChangeWinAsync(() => Wins.SetColorAsync(change.Id, change.Color), "Could not change your win color.");
+
+    private Task DeleteAsync(Guid id) =>
+        ChangeWinAsync(() => Wins.DeleteAsync(id), "Could not delete your win.");
+
+    private async Task<bool> ChangeWinAsync(Func<Task<bool>> change, string failure)
+    {
+        if (_busy || _loading || _needsRefresh || _selected is not { } selected || _wins is not { } wins)
+            return false;
+
+        var request = _request;
+        var saved = false;
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            saved = await change();
+            var updated = await Wins.ReadAsync(Math.Max(WinService.PageSize, wins.Wins.Count), selected.Id);
+            if (request == _request)
+            {
+                _wins = updated;
+                if (!saved)
+                    _error = "This win was already removed.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "{FailureMessage}", failure);
+            if (request == _request)
+            {
+                _needsRefresh = saved;
+                _error = saved ? "Your change was saved. Reload the page to refresh this version."
+                    : ex is ArgumentException ? ex.Message : failure;
+            }
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+
+        return saved;
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        if (_busy || _loading || _needsRefresh || _wins is not { Wins.Count: > 0 } wins)
+            return;
+
+        _busy = _loadingOlder = true;
+        _error = null;
+        var request = _request;
+        try
+        {
+            var older = await Wins.ReadOlderAsync(wins.Wins[^1]);
+            var refreshed = older.Count == 0
+                ? await Wins.ReadAsync(wins.Wins.Count, wins.Wins[0].StackId)
+                : wins;
+            if (request == _request)
+            {
+                refreshed.Wins.AddRange(older);
+                _wins = refreshed;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load older wins");
+            if (request == _request)
+                _error = "Could not load older wins.";
+        }
+        finally
+        {
+            _busy = _loadingOlder = false;
+        }
+    }
+}

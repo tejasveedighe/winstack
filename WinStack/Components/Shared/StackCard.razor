@@ -23,6 +23,7 @@
             @(IsCurrent ? "Current" : "Use")
         </button>
         @Settings?.Invoke(Summary)
+        <a class="btn btn-outline-light mt-2" href="@($"/stacks/{Summary.Id}/versions")">Versions</a>
     </div>
 </article>
 

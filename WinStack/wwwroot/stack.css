@@ -150,11 +150,14 @@ body {
     max-width: 100%;
 }
 
-.add-stack-button {
+.stack-actions {
     position: fixed;
     right: calc(1rem + env(safe-area-inset-right, 0px));
     bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    z-index: 10;
+    z-index: 11;
+}
+
+.stack-actions-toggle {
     min-height: 2.75rem;
     box-shadow: 0 .25rem .75rem #0006;
 }

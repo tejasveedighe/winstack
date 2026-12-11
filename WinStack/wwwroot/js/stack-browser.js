@@ -2,6 +2,14 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const svgNamespace = "http://www.w3.org/2000/svg";
 let nextFilterId = 0;
 
+export function animateStackReveal(content) {
+    const fade = reducedMotion.matches;
+    const frames = fade
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [{ transform: "scale(.8)" }, { transform: "scale(1.035)", offset: .75 }, { transform: "scale(1)" }];
+    return content.animate(frames, { duration: fade ? 120 : 200, easing: "ease-out" });
+}
+
 export function observePager(pager, callback) {
     let capacity;
     const observer = new ResizeObserver(([entry]) => {
@@ -183,13 +191,8 @@ export function connect(browser, callback) {
             if (!fade) stop(previous);
             else delete center.dataset.moving;
             const content = center.querySelector("[data-stack-content]");
-            const frames = fade
-                ? [{ opacity: 0 }, { opacity: 1 }]
-                : [{ transform: "scale(.8)" }, { transform: "scale(1.035)", offset: .75 }, { transform: "scale(1)" }];
-            const state = { center, request, rail: fade ? previous.rail : null, animation: content.animate(frames, {
-                duration: fade ? 120 : 200,
-                easing: "ease-out"
-            }) };
+            const state = { center, request, rail: fade ? previous.rail : null,
+                animation: animateStackReveal(content) };
             if (fade) state.rail.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" });
             active = state;
             try {

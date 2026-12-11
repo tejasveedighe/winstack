@@ -68,6 +68,14 @@ namespace WinStack.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("VersionNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
+                    b.Property<Guid?>("VersionRootId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("IsArchived")
@@ -75,6 +83,9 @@ namespace WinStack.Migrations
                         .HasFilter("IsArchived = 0 AND Deleted = 0");
 
                     b.HasIndex("CreatedAt", "Id");
+
+                    b.HasIndex("VersionRootId", "VersionNumber")
+                        .IsUnique();
 
                     b.ToTable("Stacks");
                 });

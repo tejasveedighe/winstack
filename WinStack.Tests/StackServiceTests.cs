@@ -123,6 +123,36 @@ public sealed class StackServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task KeepsEmptyRolloverVersionsInABoundedWindowWithStableNumbers()
+    {
+        var clock = new TestClock { Now = Epoch };
+        var service = new StackService(_factory, clock);
+        var root = await service.CreateAsync("Daily wins", RollOverPeriod.Daily);
+        var wins = new WinService(_factory, clock);
+        var win = await wins.CreateAsync("First day");
+
+        for (var day = 1; day < 65; day++)
+        {
+            clock.Now = Epoch.AddDays(day);
+            await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        }
+
+        var current = await service.ReadCurrentAsync();
+        var latest = (await service.GetVersionsWindowAsync(current.Id))!;
+        Assert.Equal(root.Id, latest.Root.Id);
+        Assert.Equal(65, latest.Total);
+        Assert.Equal(65, latest.SelectedNumber);
+        Assert.Equal(Enumerable.Range(16, 50), latest.Versions.Select(version => version.VersionNumber));
+        Assert.Equal(current.Id, Assert.Single(latest.Versions, version => !version.IsArchived).Id);
+
+        var early = (await service.GetVersionsWindowAsync(root.Id, 1))!;
+        Assert.Equal(Enumerable.Range(1, 50), early.Versions.Select(version => version.VersionNumber));
+        Assert.Equal(0, (await wins.ReadAsync(30, early.Versions[1].Id)).Total);
+        Assert.True(await wins.EditAsync(win.Id, "Edited after rollover"));
+        Assert.Equal("Edited after rollover", Assert.Single((await wins.ReadAsync(30, root.Id)).Wins).Description);
+    }
+
+    [Fact]
     public async Task AChangedScheduleStartsInTheCurrentPeriodAndSkipsMissedPeriods()
     {
         var clock = new TestClock { Now = Epoch };

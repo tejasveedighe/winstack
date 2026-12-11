@@ -36,6 +36,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             );
         stack.HasIndex(item => item.IsArchived).IsUnique().HasFilter("IsArchived = 0 AND Deleted = 0");
         stack.HasIndex(item => new { item.CreatedAt, item.Id });
+        stack.Property(item => item.VersionNumber).HasDefaultValue(1);
+        stack.HasIndex(item => new { item.VersionRootId, item.VersionNumber }).IsUnique();
 
         var win = modelBuilder.Entity<Win>();
         win.HasQueryFilter(win => !win.Deleted);

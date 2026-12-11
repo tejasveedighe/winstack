@@ -9,6 +9,7 @@
     container-type: inline-size;
 }
 
+.compact-stack .stack-body,
 .compact-stack .blocks {
     display: flex;
     flex-direction: column;

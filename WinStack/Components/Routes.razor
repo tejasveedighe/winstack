@@ -13,17 +13,20 @@ else
     {
         <p class="feedback" role="alert">Could not check stack rollover. Reload the page to try again.</p>
     }
-    <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
-        <Found Context="routeData">
-            <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
-            <FocusOnNavigate RouteData="routeData" Selector="h1" />
-        </Found>
-    </Router>
+    <CascadingValue Value="_timeZone" IsFixed="true">
+        <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+            <Found Context="routeData">
+                <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+                <FocusOnNavigate RouteData="routeData" Selector="h1" />
+            </Found>
+        </Router>
+    </CascadingValue>
 }
 
 @code {
     private bool _ready;
     private bool _rollOverError;
+    private TimeZoneInfo _timeZone = TimeZoneInfo.Utc;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -34,7 +37,8 @@ else
         {
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/browser-time-zone.js");
             var id = await module.InvokeAsync<string>("getTimeZone");
-            await Stacks.ApplyRollOverAsync(TimeZoneInfo.FindSystemTimeZoneById(id));
+            _timeZone = TimeZoneInfo.FindSystemTimeZoneById(id);
+            await Stacks.ApplyRollOverAsync(_timeZone);
         }
         catch (JSDisconnectedException)
         {
