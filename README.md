@@ -4,6 +4,8 @@
 
 WinStack is a single-user accomplishment tracker. Record what you have already done and watch the newest win settle onto your stack.
 
+See the [Codex evidence pack](docs/codex-evidence.md) for lifecycle examples, model attribution, and verification results.
+
 ## Run locally
 
 Install the .NET 10 SDK, then run these commands from the repository root.
@@ -150,3 +152,19 @@ By default elsewhere, the container writes application output to `/logs/winstack
 ## IIS release logs
 
 A Release publish applies `WinStack/web.Release.config` to the base `web.config` and enables ASP.NET Core Module stdout logging under `logs/stdout_*.log`. Grant the IIS application pool identity write access to the deployed logs directory.
+
+## Verify and package a release
+
+On Linux with Bash, the .NET 10 SDK, curl, tar and sha256sum, run `./scripts/verify-release.sh` from the repository root. It builds Release, runs the tests, publishes to a temporary directory and starts WinStack on a random loopback port with fresh SQLite storage. It checks the first-win prompt and Blazor script before packaging the app.
+
+The script writes `TestResults/release.trx` and, on success, `TestResults/WinStack.tar.gz`. The GitHub Actions workflow runs on pushes, pull requests and manual dispatch and uploads available outputs as `winstack-release`.
+
+To try the archive locally with the ASP.NET Core 10 runtime, extract it into a fresh directory and run from there.
+
+```bash
+demo=$(mktemp -d)
+tar -xzf TestResults/WinStack.tar.gz -C "$demo"
+(cd "$demo" && dotnet WinStack.dll --urls http://127.0.0.1:5080)
+```
+
+Open http://127.0.0.1:5080 and follow the [challenge demo](docs/codex-evidence.md#one-month-challenge). The default SQLite demo data lives under the temporary directory.

@@ -1,0 +1,48 @@
+Test,TRX outcome
+WinStack.Tests.PostgresCheck.OfflineEditsRoundTripAcrossProviders,NotExecuted
+WinStack.Tests.StackBrowserTests.CreatesASingleCurrentStackAfterAllStacksAreDeleted,Passed
+WinStack.Tests.StackBrowserTests.HeaderLinksToTheStackBrowser,Passed
+WinStack.Tests.StackBrowserTests.HomeStackKeepsWinActionsAndPagination,Passed
+WinStack.Tests.StackBrowserTests.KeyboardJumpsAcrossWindowsAndAnEarlierSlideCannotReplaceTheLatestSelection,Passed
+WinStack.Tests.StackBrowserTests.PagerKeepsAbsoluteIndicesAndTracksWidthAndCurrentRing,Passed
+WinStack.Tests.StackBrowserTests.StartsOnTheCurrentStackAndUsesANeighborWithoutNavigation,Passed
+WinStack.Tests.StackServiceTests.AChangedScheduleStartsInTheCurrentPeriodAndCatchesUpAfterwards,Passed
+"WinStack.Tests.StackServiceTests.ClampsWindowAndKeepsAbsoluteIndices(total: 1025, selected: 0, start: 0, size: 50)",Passed
+"WinStack.Tests.StackServiceTests.ClampsWindowAndKeepsAbsoluteIndices(total: 1025, selected: 1024, start: 975, size: 50)",Passed
+"WinStack.Tests.StackServiceTests.ClampsWindowAndKeepsAbsoluteIndices(total: 1025, selected: 500, start: 475, size: 50)",Passed
+"WinStack.Tests.StackServiceTests.ClampsWindowAndKeepsAbsoluteIndices(total: 15, selected: 14, start: 0, size: 15)",Passed
+WinStack.Tests.StackServiceTests.CountsVisibleWinsPerStackAndReturnsOnlyTheNewestPreviewTiles,Passed
+WinStack.Tests.StackServiceTests.KeepsEmptyRolloverVersionsInABoundedWindowWithStableNumbers,Passed
+WinStack.Tests.StackServiceTests.MigrationRetainsParentNameCurrentScheduleAndHistoricalWins,Passed
+WinStack.Tests.StackServiceTests.OrdersByCreationThenIdAndExcludesDeletedStacks,Passed
+WinStack.Tests.StackServiceTests.ReturnsAnEmptyWindowWhenAllStacksAreDeleted,Passed
+"WinStack.Tests.StackServiceTests.RollsOverAtLocalMidnight(period: Daily, year: 2026, month: 1, day: 2)",Passed
+"WinStack.Tests.StackServiceTests.RollsOverAtLocalMidnight(period: Monthly, year: 2027, month: 1, day: 1)",Passed
+"WinStack.Tests.StackServiceTests.RollsOverAtLocalMidnight(period: Monthly, year: 2028, month: 3, day: 1)",Passed
+"WinStack.Tests.StackServiceTests.RollsOverAtLocalMidnight(period: Weekly, year: 2026, month: 1, day: 5)",Passed
+WinStack.Tests.StackServiceTests.SavingAcrossLocalMidnightCatchesUpWithoutBrowser,Passed
+WinStack.Tests.StackServiceTests.SelectingAnOlderVersionRedirectsWinsAndKeepsRolloverNumbering,Passed
+WinStack.Tests.StackServiceTests.StatisticsSpanVersionsButExcludeDeletedWins,Passed
+WinStack.Tests.StackServiceTests.TwoMissedDaysAndManualVersionsKeepEachStacksWinsSeparate,Passed
+WinStack.Tests.TransferTests.BackupRestoresHistoryAndRejectsBrokenLinks,Passed
+WinStack.Tests.TransferTests.OfflineUpdatesAndTombstonesConvergeOnRetry,Passed
+WinStack.Tests.WinServiceTests.BrowsingAndReactivatingAStackPreservesItsWins,Passed
+WinStack.Tests.WinServiceTests.ColorsCanBeSavedEditedAndClearedPerWin,Passed
+WinStack.Tests.WinServiceTests.CreatingAWinPersistsCustomColorWithTheDescription,Passed
+WinStack.Tests.WinServiceTests.EditingKeepsTheOriginalPositionAndDeletionUpdatesTheCount,Passed
+WinStack.Tests.WinServiceTests.EnforcesDescriptionLengthAndPreservesEntryAfterInvalidEdit,Passed
+WinStack.Tests.WinServiceTests.FirstWinIsTrimmedCountedAndStoredInUtc,Passed
+"WinStack.Tests.WinServiceTests.InvalidCustomColorsDoNotCreateAWin(color: """")",Passed
+"WinStack.Tests.WinServiceTests.InvalidCustomColorsDoNotCreateAWin(color: ""#12345"")",Passed
+"WinStack.Tests.WinServiceTests.InvalidCustomColorsDoNotCreateAWin(color: ""#12345678"")",Passed
+"WinStack.Tests.WinServiceTests.InvalidCustomColorsDoNotCreateAWin(color: ""#12345z"")",Passed
+"WinStack.Tests.WinServiceTests.InvalidCustomColorsDoNotCreateAWin(color: ""red"")",Passed
+WinStack.Tests.WinServiceTests.LoadsOlderWinsAcrossTimestampTiesWithoutGapsOrDuplicates,Passed
+WinStack.Tests.WinServiceTests.NewRegularWinsInheritTheCurrentTemplateColor,Passed
+WinStack.Tests.WinServiceTests.RegularWinCanBeLoggedRepeatedlyAndRemovedWithoutChangingHistory,Passed
+"WinStack.Tests.WinServiceTests.RejectsBlankDescriptions(description: "" \t\n "")",Passed
+"WinStack.Tests.WinServiceTests.RejectsBlankDescriptions(description: """")",Passed
+WinStack.Tests.WinServiceTests.ReopeningTheDatabasePreservesTheStack,Passed
+WinStack.Tests.WinServiceTests.StacksMigrationAssignsExistingWinsIncludingDeletedRows,Passed
+WinStack.Tests.WinServiceTests.StacksNewestFirstAndAllowsIntentionalRepeats,Passed
+WinStack.Tests.WinServiceTests.StartingStackArchivesPreviousStackAndScopesWinsAndPagination,Passed
