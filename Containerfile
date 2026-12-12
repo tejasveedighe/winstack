@@ -18,4 +18,4 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
 EXPOSE 8080
 VOLUME ["/data", "/logs"]
 USER $APP_UID
-ENTRYPOINT ["/bin/sh", "-c", "exec dotnet WinStack.dll --Logging:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics=Information >> /logs/winstack.log 2>&1"]
+ENTRYPOINT ["/bin/sh", "-c", "if [ \"$RENDER\" = true ]; then echo 'WinStack launching dotnet'; else exec >> /logs/winstack.log 2>&1; fi; exec dotnet WinStack.dll --Logging:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics=Information"]

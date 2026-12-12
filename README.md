@@ -143,7 +143,9 @@ After rollover, choose **Versions** and verify the latest chip is selected and m
 
 Open the app directly at `http://localhost:8080` and check that `/_framework/blazor.web.js` returns HTTP 200. Adding, editing and deleting wins requires a Blazor connection. If it works directly and fails through a reverse proxy, check that the proxy forwards the script URL and `/_blazor` requests, including WebSocket upgrades.
 
-The container writes application output to `/logs/winstack.log`. Mount a named volume at `/logs` to retain it across container replacements. Read the file with `podman exec winstack-app tail -n 100 /logs/winstack.log`. The file is appended across restarts and does not rotate automatically.
+On Render (`RENDER=true`), the container sends output to the service logs. Check for `WinStack launching dotnet`, managed startup, the database provider, and completion of database checks before the listening address.
+
+By default elsewhere, the container writes application output to `/logs/winstack.log`. Mount a named volume at `/logs` to retain it across container replacements. Read the file with `podman exec winstack-app tail -n 100 /logs/winstack.log`. The file is appended across restarts and does not rotate automatically.
 
 ## IIS release logs
 

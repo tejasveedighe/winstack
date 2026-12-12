@@ -6,6 +6,7 @@ using WinStack.Components;
 using WinStack.Data;
 using WinStack.Services;
 
+Console.WriteLine("WinStack entered managed startup");
 var builder = WebApplication.CreateBuilder(args);
 
 var directory = Path.GetFullPath(
@@ -49,6 +50,7 @@ await using (
         .CreateDbContextAsync()
 )
 {
+    app.Logger.LogInformation("Checking migrations for {Provider}", db.Database.ProviderName);
     await db.Database.MigrateAsync();
     if (!accounts && await db.Users.AnyAsync())
         throw new InvalidOperationException("Enable Accounts:Enabled to open an owned database.");
@@ -75,4 +77,5 @@ app.MapStaticAssets();
 app.UseStaticFiles();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
+app.Logger.LogInformation("Database checks complete, starting web server");
 await app.RunAsync();
