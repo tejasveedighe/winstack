@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Stats · WinStack</PageTitle>
-<main class="container py-4" style="max-width:60rem">
+<main class="container py-4 page-flow" style="max-width:60rem">
     <h1>Stats</h1>
     <label for="scope">Stack</label>
     <select id="scope" class="form-select" @bind="scope" @bind:after="Load">
@@ -17,7 +17,7 @@
     </select>
     @if (report is { } data && data.Timeline.Count > 0)
     {
-        <p class="mt-3">@data.Timeline.Count wins across @data.Daily.Count active days · @Zone.Id</p>
+        <p>@data.Timeline.Count wins across @data.Daily.Count active days · @Zone.Id</p>
         <h2>Daily wins</h2>
         <p>Last 28 days. Blank days have no recorded wins.</p>
         <div class="bars">
@@ -81,7 +81,7 @@
     }
     else if (report != null)
     {
-        <p class="mt-4">No wins recorded yet.</p>
+        <p>No wins recorded yet.</p>
     }
 </main>
 

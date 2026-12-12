@@ -1,4 +1,4 @@
-h2 { margin: 2rem 0 1rem; font-size: 1.25rem; }
+h2 { font-size: 1.25rem; }
 .bars { display: flex; gap: 1%; align-items: end; height: 9rem; border-bottom: 1px solid #577468; }
 .bars div { background: #4ade80; flex: 1; border-radius: 4px 4px 0 0; }
 .calendar { display: grid; grid-template-columns: repeat(7,1fr); gap: 3px; font-size: clamp(.7rem,2vw,1rem); text-align: center; }

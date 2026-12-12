@@ -10,15 +10,15 @@
 @inject ILogger<Settings> Log
 
 <PageTitle>Settings · WinStack</PageTitle>
-<main class="container py-4" style="max-width:46rem">
+<main class="container py-4 page-flow" style="max-width:46rem">
     <h1>Settings</h1>
     @if (Config.GetValue<bool>("Accounts:Enabled"))
     {
         <form method="post" action="/logout"><AntiforgeryToken /><button class="btn btn-outline-light">Sign out</button></form>
     }
-    <h2 class="mt-4">Display time zone</h2>
+    <h2>Display time zone</h2>
     <label for="display-zone">Win times and statistics on this device currently use @Zone.Id.</label>
-    <select class="form-select my-2" id="display-zone" @bind="displayZone">
+    <select class="form-select" id="display-zone" @bind="displayZone">
         <option value="">Browser default</option>
         @foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
         {
@@ -26,26 +26,36 @@
         }
     </select>
     <button class="btn btn-outline-light" @onclick="SaveZone">Apply time zone</button>
-    <h2 class="mt-4">Back up your data</h2>
+    <h2>Back up your data</h2>
     <p>Using @(Local ? "SQLite" : "PostgreSQL"). JSON includes deleted entries and version history.</p>
-    <a class="btn win-primary" href="/backup/json" data-enhance-nav="false">Download JSON</a>
+    <div class="settings-actions">
+        <a class="btn win-primary" href="/backup/json" data-enhance-nav="false">Download JSON</a>
+        @if (Local)
+        {
+            <a class="btn btn-outline-light" href="/backup/sqlite" data-enhance-nav="false">Download SQLite</a>
+        }
+    </div>
     @if (Local)
     {
-        <a class="btn btn-outline-light" href="/backup/sqlite" data-enhance-nav="false">Download SQLite</a>
-        <p class="mt-2">Keep the database private. It includes account records and password hashes.</p>
+        <p>Keep the database private. It includes account records and password hashes.</p>
     }
-    <h2 class="mt-4">Restore JSON</h2>
+    <h2>Restore JSON</h2>
     <InputFile class="form-control" accept=".json" OnChange="SelectFile" disabled="@busy" />
-    <label class="my-3"><input type="checkbox" @bind="confirmed" /> Replace all stacks, wins and presets with this backup.</label>
+    <div class="restore-confirmation">
+        <input type="checkbox" id="confirm-restore" @bind="confirmed" />
+        <label for="confirm-restore">Replace all stacks, wins and presets with this backup.</label>
+    </div>
     <button class="btn btn-outline-light" disabled="@(busy || !confirmed || file == null)" @onclick="Restore">Restore</button>
     @if (Local && Config["Sync:Host"] is { Length: > 0 } host)
     {
-        <h2 class="mt-4">PostgreSQL sync</h2>
+        <h2>PostgreSQL sync</h2>
         <p>Use a dedicated WinStack database on @host. Credentials last for this page only. Sync merges both copies, including deletions.</p>
         <label for="connection">Connection string</label>
-        <input id="connection" type="password" autocomplete="off" class="form-control mb-3" @bind="connection" @bind:event="oninput" />
-        <button class="btn btn-outline-light" disabled="@busy" @onclick="() => Connect(false)">Test connection</button>
-        <button class="btn win-primary" disabled="@busy" @onclick="() => Connect(true)">Sync now</button>
+        <input id="connection" type="password" autocomplete="off" class="form-control" @bind="connection" @bind:event="oninput" />
+        <div class="settings-actions">
+            <button class="btn btn-outline-light" disabled="@busy" @onclick="() => Connect(false)">Test connection</button>
+            <button class="btn win-primary" disabled="@busy" @onclick="() => Connect(true)">Sync now</button>
+        </div>
     }
     <p class="mt-3" role="status">@message</p>
 </main>
