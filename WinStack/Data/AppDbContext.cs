@@ -6,6 +6,7 @@ namespace WinStack.Data;
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<Stack> Stacks => Set<Stack>();
+    public DbSet<StackVersion> StackVersions => Set<StackVersion>();
 
     public DbSet<Win> Wins => Set<Win>();
 
@@ -36,8 +37,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             );
         stack.HasIndex(item => item.IsArchived).IsUnique().HasFilter("IsArchived = 0 AND Deleted = 0");
         stack.HasIndex(item => new { item.CreatedAt, item.Id });
-        stack.Property(item => item.VersionNumber).HasDefaultValue(1);
-        stack.HasIndex(item => new { item.VersionRootId, item.VersionNumber }).IsUnique();
+        stack.Property(item => item.RollOverAnchor)
+            .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+        var version = modelBuilder.Entity<StackVersion>();
+        version.HasOne<Stack>().WithMany().HasForeignKey(item => item.StackId).OnDelete(DeleteBehavior.Restrict);
+        version.HasIndex(item => new { item.StackId, item.VersionNumber }).IsUnique();
+        version.Property(item => item.CreatedAt)
+            .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
         var win = modelBuilder.Entity<Win>();
         win.HasQueryFilter(win => !win.Deleted);
@@ -49,7 +56,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 value => value,
                 value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
             );
-        win.HasOne(x => x.Stack).WithMany().HasForeignKey(x => x.StackId).OnDelete(DeleteBehavior.Restrict);
-        win.HasIndex(x => new { x.StackId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
+        win.HasOne(x => x.StackVersion).WithMany().HasForeignKey(x => x.StackVersionId).OnDelete(DeleteBehavior.Restrict);
+        win.HasIndex(x => new { x.StackVersionId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
     }
 }

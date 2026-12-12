@@ -39,8 +39,8 @@
         }
         @if (_total is { } total && _currentStack is { } stack)
         {
-            <WinStackView @key="stack.Id" Wins="_wins" Total="total" HasPendingWin="@(_pending is not null)"
-                          ShowEmptyFoundation="@(stack.Id != StackService.DefaultStackId)"
+            <WinStackView @key="stack.ActiveStackVersionId" Wins="_wins" Total="total" HasPendingWin="@(_pending is not null)"
+                          ShowEmptyFoundation="@(stack.ActiveStackVersionId != StackService.DefaultStackId)"
                           DropFoundation="_dropFoundation"
                           Busy="@(!RendererInfo.IsInteractive || _busy || _needsRefresh)"
                           LoadingOlder="_loadingOlder" OnEdit="EditAsync" OnSetColor="SetColorAsync"
@@ -285,7 +285,7 @@
     private async Task ReloadWindowAsync(Stack? stack = null)
     {
         stack ??= _currentStack!;
-        var window = await Wins.ReadAsync(Math.Max(WinService.PageSize, _wins.Count), stack.Id);
+        var window = await Wins.ReadAsync(Math.Max(WinService.PageSize, _wins.Count), stack.ActiveStackVersionId);
         _currentStack = stack;
         _wins = window.Wins;
         _total = window.Total;
@@ -306,7 +306,7 @@
             if (!await _animation!.InvokeAsync<bool>("beginSave"))
                 return;
 
-            saved = await Wins.CreateAsync(description, input.Color, _currentStack!.Id);
+            saved = await Wins.CreateAsync(description, input.Color, _currentStack!.ActiveStackVersionId);
         }
         catch (ArgumentException ex)
         {

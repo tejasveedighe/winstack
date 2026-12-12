@@ -40,11 +40,18 @@
                     <dt>Rollover period</dt>
                     <dd>@versions.Period</dd>
                 </dl>
+                <button class="btn btn-light mt-3" disabled="@(!RendererInfo.IsInteractive || _loading || _busy)"
+                        @onclick="AddVersionAsync">Add version</button>
+                @if (selected.Id != versions.Root.ActiveStackVersionId)
+                {
+                    <button class="btn btn-outline-light mt-3" disabled="@(!RendererInfo.IsInteractive || _loading || _busy)"
+                            @onclick="MakeCurrentAsync">@($"Make v{selected.VersionNumber} current")</button>
+                }
             </aside>
 
             <div class="versions-content">
                 <section class="versions-card version-detail" @ref="_preview" aria-label="@($"Version {selected.VersionNumber}")">
-                    <p class="win-summary mb-0" aria-live="polite">@Summary(wins.Total, !selected.IsArchived)</p>
+                    <p class="win-summary mb-0" aria-live="polite">@Summary(wins.Total, selected.Id == versions.Root.ActiveStackVersionId)</p>
                     <div class="version-stack">
                         <WinStackView @key="selected.Id" Wins="wins.Wins" Total="wins.Total"
                                       ShowEmptyPrompt="false" ShowEmptyFoundation="true"
@@ -74,7 +81,7 @@
                                     <span>@($"v{version.VersionNumber}")</span>
                                     <small>@ChipDate(version)</small>
                                 </span>
-                                @if (!version.IsArchived)
+                                @if (version.Id == versions.Root.ActiveStackVersionId)
                                 {
                                     <span class="badge text-bg-success">Current</span>
                                 }
@@ -102,7 +109,7 @@
     [CascadingParameter] public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
 
     private StackVersionWindow? _versions;
-    private Stack? _selected;
+    private StackVersion? _selected;
     private WinWindow? _wins;
     private bool _loading;
     private bool _busy;
@@ -252,18 +259,72 @@
 
     private DateOnly LocalDate(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZone));
 
-    private string ChipDate(Stack version)
+    private string ChipDate(StackVersion version)
     {
         var date = LocalDate(version.CreatedAt);
-        if (version.RollOverPeriod == RollOverPeriod.Monthly)
+        if (_versions!.Period == RollOverPeriod.Monthly)
             return date.ToString("MMM yyyy", CultureInfo.InvariantCulture);
-        if (version.RollOverPeriod != RollOverPeriod.Weekly)
+        if (_versions!.Period != RollOverPeriod.Weekly)
             return date.ToString("MMM d", CultureInfo.InvariantCulture);
 
         var start = date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
         var end = start.AddDays(6);
         var endLabel = end.ToString(start.Month == end.Month ? "%d" : "MMM d", CultureInfo.InvariantCulture);
         return $"{start.ToString("MMM d", CultureInfo.InvariantCulture)}–{endLabel}";
+    }
+
+    private async Task MakeCurrentAsync()
+    {
+        if (_busy || _loading || _selected is not { } selected || _versions is not { } versions)
+            return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (await Stacks.SetCurrentVersionAsync(versions.Root.Id, selected.Id))
+                versions.Root.ActiveStackVersionId = selected.Id;
+            else if (_selected == selected)
+                _error = "This version is no longer available.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not make version {VersionId} current", selected.Id);
+            if (_selected == selected)
+                _error = "Could not change the current version. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AddVersionAsync()
+    {
+        if (_busy || _loading)
+            return;
+
+        var request = _request;
+        _busy = true;
+        try
+        {
+            var version = await Stacks.AddVersionAsync(StackId);
+            if (request == _request)
+            {
+                _versions = null;
+                Navigation.NavigateTo(VersionUrl(version.StackId, version.VersionNumber));
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not create version for {StackId}", StackId);
+            if (request == _request)
+                _error = "Could not add a version. Reload the page to try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private Task<bool> EditAsync((Guid Id, string Description) edit) =>
@@ -327,7 +388,7 @@
         {
             var older = await Wins.ReadOlderAsync(wins.Wins[^1]);
             var refreshed = older.Count == 0
-                ? await Wins.ReadAsync(wins.Wins.Count, wins.Wins[0].StackId)
+                ? await Wins.ReadAsync(wins.Wins.Count, wins.Wins[0].StackVersionId)
                 : wins;
             if (request == _request)
             {

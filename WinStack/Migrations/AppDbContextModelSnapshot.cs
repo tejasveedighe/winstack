@@ -48,6 +48,9 @@ namespace WinStack.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("ActiveStackVersionId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -62,18 +65,13 @@ namespace WinStack.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("RollOverAnchor")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("RollOverPeriod")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("VersionNumber")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasDefaultValue(1);
-
-                    b.Property<Guid?>("VersionRootId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -84,10 +82,30 @@ namespace WinStack.Migrations
 
                     b.HasIndex("CreatedAt", "Id");
 
-                    b.HasIndex("VersionRootId", "VersionNumber")
+                    b.ToTable("Stacks");
+                });
+
+            modelBuilder.Entity("WinStack.Models.StackVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("StackId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StackId", "VersionNumber")
                         .IsUnique();
 
-                    b.ToTable("Stacks");
+                    b.ToTable("StackVersions");
                 });
 
             modelBuilder.Entity("WinStack.Models.Win", b =>
@@ -110,7 +128,7 @@ namespace WinStack.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("StackId")
+                    b.Property<Guid>("StackVersionId")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -118,21 +136,30 @@ namespace WinStack.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StackId", "CreatedAt", "Id")
+                    b.HasIndex("StackVersionId", "CreatedAt", "Id")
                         .IsDescending(false, true, true);
 
                     b.ToTable("Wins");
                 });
 
-            modelBuilder.Entity("WinStack.Models.Win", b =>
+            modelBuilder.Entity("WinStack.Models.StackVersion", b =>
                 {
-                    b.HasOne("WinStack.Models.Stack", "Stack")
+                    b.HasOne("WinStack.Models.Stack", null)
                         .WithMany()
                         .HasForeignKey("StackId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
 
-                    b.Navigation("Stack");
+            modelBuilder.Entity("WinStack.Models.Win", b =>
+                {
+                    b.HasOne("WinStack.Models.StackVersion", "StackVersion")
+                        .WithMany()
+                        .HasForeignKey("StackVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("StackVersion");
                 });
 #pragma warning restore 612, 618
         }

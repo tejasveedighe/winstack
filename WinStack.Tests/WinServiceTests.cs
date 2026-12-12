@@ -49,7 +49,7 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Equal("Existing win", Assert.Single(window.Wins).Description);
         var stored = await db.Wins.IgnoreQueryFilters().ToListAsync();
         Assert.Equal(2, stored.Count);
-        Assert.All(stored, win => Assert.Equal(current.Id, win.StackId));
+        Assert.All(stored, win => Assert.Equal(current.Id, win.StackVersionId));
     }
 
     [Fact]
@@ -65,19 +65,19 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Equal(current.Id, (await stacks.ReadCurrentAsync()).Id);
         Assert.Equal(0, (await _service.ReadAsync(1)).Total);
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.CreateAsync("Stale tab", stackId: previous.Id));
+            _service.CreateAsync("Stale tab", stackVersionId: previous.Id));
 
-        var added = await _service.CreateAsync("New win", stackId: current.Id);
+        var added = await _service.CreateAsync("New win", stackVersionId: current.Id);
         var presetWin = Assert.IsType<Win>(await _service.LogRegularWinAsync(template.Id));
-        Assert.Equal(current.Id, added.StackId);
-        Assert.Equal(current.Id, presetWin.StackId);
+        Assert.Equal(current.Id, added.StackVersionId);
+        Assert.Equal(current.Id, presetWin.StackVersionId);
         Assert.Equal(2, (await _service.ReadAsync(1)).Total);
         var currentWins = await _service.ReadAsync(2);
         Assert.Empty(await _service.ReadOlderAsync(currentWins.Wins[^1]));
         Assert.Equal(original.Id, Assert.Single((await _service.ReadAsync(1, previous.Id)).Wins).Id);
 
         await using var db = _factory.CreateDbContext();
-        var archived = await db.Stacks.SingleAsync(stack => stack.Id == previous.Id);
+        var archived = await db.Stacks.SingleAsync(stack => stack.ActiveStackVersionId == previous.Id);
         Assert.True(archived.IsArchived);
         Assert.Equal(_clock.GetUtcNow().UtcDateTime, archived.UpdatedAt);
     }
@@ -109,7 +109,7 @@ public sealed class WinServiceTests : IAsyncLifetime
         var reopened = new StackService(_factory, _clock);
         Assert.Equal(original.Id, (await reopened.ReadCurrentAsync()).Id);
         Assert.Equal(2, (await _service.ReadAsync(10)).Total);
-        Assert.Equal(original.Id, (await _service.CreateAsync("Read")).StackId);
+        Assert.Equal(original.Id, (await _service.CreateAsync("Read")).StackVersionId);
     }
 
     [Fact]

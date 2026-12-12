@@ -29,6 +29,87 @@ public sealed class StackServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SelectingAnOlderVersionRedirectsWinsAndKeepsRolloverNumbering()
+    {
+        var clock = new TestClock { Now = Epoch };
+        var service = new StackService(_factory, clock);
+        var wins = new WinService(_factory, clock);
+        var other = await service.CreateAsync("Other");
+        var stack = await service.CreateAsync("Reading", RollOverPeriod.Daily);
+        var second = await service.AddVersionAsync(stack.Id);
+        await wins.CreateAsync("Second");
+
+        Assert.False(await service.SetCurrentVersionAsync(stack.Id, other.ActiveStackVersionId));
+        Assert.Equal(second.Id, (await service.ReadCurrentAsync()).ActiveStackVersionId);
+        Assert.True(await service.SetCurrentVersionAsync(stack.Id, stack.ActiveStackVersionId));
+        Assert.Equal(1, (await service.GetVersionsWindowAsync(stack.Id))!.SelectedNumber);
+        Assert.Equal(stack.ActiveStackVersionId, (await wins.CreateAsync("First")).StackVersionId);
+        Assert.Equal("Second", Assert.Single((await wins.ReadAsync(1, second.Id)).Wins).Description);
+        Assert.Equal("First", (await service.GetStackWindowAsync(0)).Stacks.Single(s => s.IsCurrent).MostRepeatedWinDescription);
+
+        clock.Now = Epoch.AddDays(1);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        Assert.Equal(3, (await service.GetVersionsWindowAsync(stack.Id))!.SelectedNumber);
+    }
+
+    [Fact]
+    public async Task TwoMissedDaysAndManualVersionsKeepEachStacksWinsSeparate()
+    {
+        var clock = new TestClock { Now = Epoch.AddHours(12) };
+        var service = new StackService(_factory, clock);
+        var wins = new WinService(_factory, clock);
+        var daily = await service.CreateAsync("Reading", RollOverPeriod.Daily);
+        var original = await wins.CreateAsync("Book");
+        var other = await service.CreateAsync("Other");
+
+        clock.Now = clock.Now.AddDays(2);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        var history = (await service.GetVersionsWindowAsync(daily.Id))!;
+        Assert.Equal("Reading", history.Root.Name);
+        Assert.Equal(3, history.SelectedNumber);
+        Assert.Equal(new[] { Epoch.AddHours(12), Epoch.AddDays(1), Epoch.AddDays(2) },
+            history.Versions.Select(v => v.CreatedAt));
+        Assert.Equal(original.Id, Assert.Single((await wins.ReadAsync(1, history.Versions[0].Id)).Wins).Id);
+        Assert.Equal(0, (await wins.ReadAsync(1, history.Versions[1].Id)).Total);
+        Assert.Equal(other.Id, (await service.ReadCurrentAsync()).Id);
+
+        await service.SetCurrentAsync(daily.Id);
+        var manual = await service.AddVersionAsync(daily.Id);
+        Assert.Equal(4, manual.VersionNumber);
+        Assert.Equal(manual.Id, (await service.ReadCurrentAsync()).ActiveStackVersionId);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            wins.CreateAsync("Stale", stackVersionId: history.Root.ActiveStackVersionId));
+        Assert.Equal(manual.Id, (await wins.CreateAsync("Chapter")).StackVersionId);
+        clock.Now = clock.Now.AddDays(1);
+        await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
+        Assert.Equal(5, (await service.GetVersionsWindowAsync(daily.Id))!.Total);
+        Assert.Equal(0, (await wins.ReadAsync(1)).Total);
+    }
+
+    [Fact]
+    public async Task MigrationRetainsParentNameCurrentScheduleAndHistoricalWins()
+    {
+        await using var db = _factory.CreateDbContext();
+        await db.Database.MigrateAsync("20261211050627_AddStackVersionLineage");
+        await db.Database.ExecuteSqlRawAsync("""
+            UPDATE Stacks SET Deleted = 0, IsArchived = 1;
+            INSERT INTO Stacks (Id, Name, CreatedAt, IsArchived, RollOverPeriod, Deleted, VersionRootId, VersionNumber)
+            SELECT '00000000-0000-0000-0000-000000000002', '2026-01-02', '2026-01-02', 0, 1, 0, Id, 2 FROM Stacks;
+            INSERT INTO Wins (Id, Description, CreatedAt, Deleted, StackId)
+            SELECT Id, Name, CreatedAt, 0, Id FROM Stacks;
+            """);
+        await db.Database.MigrateAsync();
+        var current = await _service.ReadCurrentAsync();
+        Assert.Equal("My wins", current.Name);
+        Assert.Equal(RollOverPeriod.Daily, current.RollOverPeriod);
+        Assert.Equal(1, await _service.GetStackCountAsync());
+        var wins = new WinService(_factory, TimeProvider.System);
+        Assert.Equal("2026-01-02", Assert.Single((await wins.ReadAsync(1)).Wins).Description);
+        Assert.Equal("My wins", Assert.Single((await wins.ReadAsync(1, current.Id)).Wins).Description);
+    }
+
+    [Fact]
     public async Task OrdersByCreationThenIdAndExcludesDeletedStacks()
     {
         await using var db = _factory.CreateDbContext();
@@ -81,12 +162,12 @@ public sealed class StackServiceTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(RollOverPeriod.Daily, 2026, 1, 2, "2026-01-02")]
-    [InlineData(RollOverPeriod.Weekly, 2026, 1, 5, "Week of 2026-01-05")]
-    [InlineData(RollOverPeriod.Monthly, 2028, 3, 1, "2028-03")]
-    [InlineData(RollOverPeriod.Monthly, 2027, 1, 1, "2027-01")]
+    [InlineData(RollOverPeriod.Daily, 2026, 1, 2)]
+    [InlineData(RollOverPeriod.Weekly, 2026, 1, 5)]
+    [InlineData(RollOverPeriod.Monthly, 2028, 3, 1)]
+    [InlineData(RollOverPeriod.Monthly, 2027, 1, 1)]
     public async Task RollsOverAtLocalMidnight(
-        RollOverPeriod period, int year, int month, int day, string name)
+        RollOverPeriod period, int year, int month, int day)
     {
         var zone = TimeZoneInfo.CreateCustomTimeZone("Test zone", TimeSpan.FromMinutes(330), "Test zone", "Test zone");
         var boundary = new DateTimeOffset(year, month, day, 0, 0, 0, zone.BaseUtcOffset);
@@ -104,22 +185,16 @@ public sealed class StackServiceTests : IAsyncLifetime
         await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => service.ApplyRollOverAsync(zone))));
         await service.ApplyRollOverAsync(zone);
         var current = await service.ReadCurrentAsync();
-        Assert.NotEqual(original.Id, current.Id);
-        Assert.Equal(name, current.Name);
+        Assert.Equal(original.Id, current.Id);
+        Assert.Equal(original.Name, current.Name);
         Assert.Equal(period, current.RollOverPeriod);
-        Assert.Equal(boundary.UtcDateTime, current.CreatedAt);
-        var window = await service.GetStackWindowAsync(1);
-        Assert.Collection(window.Stacks,
-            archived =>
-            {
-                Assert.False(archived.IsCurrent);
-                Assert.Equal(1, archived.WinCount);
-            },
-            active =>
-            {
-                Assert.True(active.IsCurrent);
-                Assert.Equal(0, active.WinCount);
-            });
+        var versions = (await service.GetVersionsWindowAsync(current.Id))!;
+        Assert.Equal(2, versions.Total);
+        Assert.Equal(boundary.UtcDateTime, versions.Versions.Last().CreatedAt);
+        var summary = Assert.Single((await service.GetStackWindowAsync(0)).Stacks);
+        Assert.True(summary.IsCurrent);
+        Assert.Equal(0, summary.WinCount);
+        Assert.Equal(1, (await new WinService(_factory, clock).ReadAsync(1, original.ActiveStackVersionId)).Total);
     }
 
     [Fact]
@@ -143,7 +218,7 @@ public sealed class StackServiceTests : IAsyncLifetime
         Assert.Equal(65, latest.Total);
         Assert.Equal(65, latest.SelectedNumber);
         Assert.Equal(Enumerable.Range(16, 50), latest.Versions.Select(version => version.VersionNumber));
-        Assert.Equal(current.Id, Assert.Single(latest.Versions, version => !version.IsArchived).Id);
+        Assert.Equal(current.ActiveStackVersionId, latest.Versions.Last().Id);
 
         var early = (await service.GetVersionsWindowAsync(root.Id, 1))!;
         Assert.Equal(Enumerable.Range(1, 50), early.Versions.Select(version => version.VersionNumber));
@@ -153,7 +228,7 @@ public sealed class StackServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AChangedScheduleStartsInTheCurrentPeriodAndSkipsMissedPeriods()
+    public async Task AChangedScheduleStartsInTheCurrentPeriodAndCatchesUpAfterwards()
     {
         var clock = new TestClock { Now = Epoch };
         var service = new StackService(_factory, clock);
@@ -170,8 +245,9 @@ public sealed class StackServiceTests : IAsyncLifetime
         await service.SetRollOverPeriodAsync(original.Id, RollOverPeriod.Daily);
         await service.ApplyRollOverAsync(TimeZoneInfo.Utc);
         var current = await service.ReadCurrentAsync();
-        Assert.Equal("2026-02-01", current.Name);
-        Assert.Equal(2, await service.GetStackCountAsync());
+        Assert.Equal("Original", current.Name);
+        Assert.Equal(22, (await service.GetVersionsWindowAsync(current.Id))!.Total);
+        Assert.Equal(1, await service.GetStackCountAsync());
 
         Assert.True(await service.SetRollOverPeriodAsync(current.Id, RollOverPeriod.None));
         clock.Now = Epoch.AddMonths(2);
@@ -184,10 +260,13 @@ public sealed class StackServiceTests : IAsyncLifetime
     {
         await using var db = _factory.CreateDbContext();
         db.Stacks.AddRange(CreateStack(1, current: true), CreateStack(2), CreateStack(3));
+        foreach (var stack in db.Stacks.Local.ToList())
+            db.StackVersions.Add(new StackVersion { Id = stack.Id, StackId = stack.Id, VersionNumber = 1 });
+
         db.Wins.AddRange(Enumerable.Range(1, 25).Select(number => new Win
         {
             Id = Id(number),
-            StackId = Id(1),
+            StackVersionId = Id(1),
             Description = number <= 3 ? "Walk" : $"Win {number}",
             CreatedAt = Epoch.AddMinutes(number),
             Color = "Green",
@@ -195,12 +274,12 @@ public sealed class StackServiceTests : IAsyncLifetime
         db.Wins.AddRange(Enumerable.Range(26, 5).Select(number => new Win
         {
             Id = Id(number),
-            StackId = Id(1),
+            StackVersionId = Id(1),
             Description = "Deleted repeat",
             CreatedAt = Epoch.AddMinutes(number),
             Deleted = true,
         }));
-        db.Wins.Add(new Win { Id = Id(31), StackId = Id(2), Description = "Read", CreatedAt = Epoch });
+        db.Wins.Add(new Win { Id = Id(31), StackVersionId = Id(2), Description = "Read", CreatedAt = Epoch });
         await db.SaveChangesAsync();
 
         var window = await _service.GetStackWindowAsync(0);
@@ -229,6 +308,7 @@ public sealed class StackServiceTests : IAsyncLifetime
         new()
         {
             Id = Id(number),
+            ActiveStackVersionId = Id(number),
             Name = $"Stack {number}",
             CreatedAt = Epoch.AddDays(day),
             IsArchived = !current,

@@ -9,7 +9,7 @@ public sealed class Win : BaseEntity
     public string? Color { get; set; }
     public DateTime CreatedAt { get; init; }
 
-    public Guid StackId { get; set; }
+    public Guid StackVersionId { get; set; }
 
-    public Stack? Stack { get; set; }
+    public StackVersion? StackVersion { get; set; }
 }
