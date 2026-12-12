@@ -38,7 +38,7 @@ else
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/browser-time-zone.js");
             var id = await module.InvokeAsync<string>("getTimeZone");
             _timeZone = TimeZoneInfo.FindSystemTimeZoneById(id);
-            await Stacks.ApplyRollOverAsync(_timeZone);
+            await Stacks.ApplyRollOverAsync();
         }
         catch (JSDisconnectedException)
         {

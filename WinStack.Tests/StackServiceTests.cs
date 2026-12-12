@@ -105,7 +105,7 @@ public sealed class StackServiceTests : IAsyncLifetime
         Assert.Equal(RollOverPeriod.Daily, current.RollOverPeriod);
         Assert.Equal(1, await _service.GetStackCountAsync());
         var wins = new WinService(_factory, TimeProvider.System);
-        Assert.Equal("2026-01-02", Assert.Single((await wins.ReadAsync(1)).Wins).Description);
+        Assert.Equal("2026-01-02", Assert.Single((await wins.ReadAsync(1, current.ActiveStackVersionId)).Wins).Description);
         Assert.Equal("My wins", Assert.Single((await wins.ReadAsync(1, current.Id)).Wins).Description);
     }
 
@@ -316,6 +316,39 @@ public sealed class StackServiceTests : IAsyncLifetime
         };
 
     private static Guid Id(int number) => new(number, 1, 0, new byte[8]);
+
+    [Fact]
+    public async Task SavingAcrossLocalMidnightCatchesUpWithoutBrowser()
+    {
+        var clock = new TestClock { Now = new DateTimeOffset(Epoch) };
+        var service = new StackService(_factory, clock);
+        var stack = await service.CreateAsync("Daily");
+        await service.SetRollOverPeriodAsync(stack.Id, RollOverPeriod.Daily, "Asia/Kolkata");
+        clock.Now = clock.Now.AddHours(43);
+        var win = await new WinService(_factory, clock).CreateAsync("New day", stackId: stack.Id);
+        var history = (await service.GetVersionsWindowAsync(stack.Id))!;
+        Assert.Equal(3, history.Total);
+        Assert.Equal(history.Versions.Last().Id, win.StackVersionId);
+        Assert.Equal(Epoch.AddHours(42.5), history.Versions.Last().CreatedAt);
+    }
+
+    [Fact]
+    public async Task StatisticsSpanVersionsButExcludeDeletedWins()
+    {
+        var first = await _service.CreateAsync("One");
+        var wins = new WinService(_factory, TimeProvider.System);
+        await wins.CreateAsync("Read");
+        await _service.AddVersionAsync(first.Id);
+        await wins.CreateAsync("Read");
+        await wins.DeleteAsync((await wins.CreateAsync("Remove")).Id);
+        await _service.CreateAsync("Two");
+        await wins.CreateAsync("Run");
+        var stats = new Statistics(_factory);
+        var report = await stats.ReadAsync(first.Id, TimeZoneInfo.Utc);
+        Assert.Equal(2, report.Top["Read"]);
+        Assert.Equal(2, report.Daily.Values.Sum());
+        Assert.Equal(3, (await stats.ReadAsync(null, TimeZoneInfo.Utc)).Hourly.Sum());
+    }
 
     private sealed class TestClock : TimeProvider
     {

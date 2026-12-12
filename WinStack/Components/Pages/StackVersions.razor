@@ -106,7 +106,6 @@
 @code {
     [Parameter] public Guid StackId { get; set; }
     [Parameter] public int? Number { get; set; }
-    [CascadingParameter] public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
 
     private StackVersionWindow? _versions;
     private StackVersion? _selected;
@@ -257,7 +256,7 @@
         return current ? $"You have {total} {wins} so far" : $"You had {total} {wins}";
     }
 
-    private DateOnly LocalDate(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZone));
+    private DateOnly LocalDate(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.FindSystemTimeZoneById(_versions!.Root.TimeZoneId)));
 
     private string ChipDate(StackVersion version)
     {

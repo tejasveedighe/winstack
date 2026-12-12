@@ -13,6 +13,13 @@
     <div class="dialog-body">
       <p>Stack Name: @_stack?.Name</p>
       <RollOverSelect Id="stack-settings-rollover" @bind-Period="_period" Disabled="_saving" />
+      <label for="zone">Rollover time zone</label>
+      <select id="zone" class="form-select" @bind="_zone">
+        @foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
+        {
+          <option value="@zone.Id">@zone.Id</option>
+        }
+      </select>
       @if (_error is not null)
       {
         <p class="feedback mt-2 mb-0" role="alert">@_error</p>
@@ -27,6 +34,7 @@
 
 @code {
   private Stack? _stack;
+  private string _zone = "UTC";
   private RollOverPeriod _period;
   private bool _saving;
   private string? _error;
@@ -37,6 +45,7 @@
     if (_stack is null)
       return false;
 
+    _zone = _stack.TimeZoneId;
     _period = _stack.RollOverPeriod;
     _error = null;
     StateHasChanged();
@@ -53,7 +62,7 @@
     _error = null;
     try
     {
-      if (await Stacks.SetRollOverPeriodAsync(stack.Id, _period))
+      if (await Stacks.SetRollOverPeriodAsync(stack.Id, _period, _zone))
         await Dialogs.CloseAsync<StackSettingsDialog>();
       else
         _error = "This stack is no longer available.";

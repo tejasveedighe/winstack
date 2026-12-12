@@ -167,10 +167,7 @@ export function connect(home, callback) {
                 reducedMotion.addEventListener("change", interrupt, options);
 
                 phase = "falling";
-                const fall = overlay.animate([
-                    { transform: `translateY(-${dropDistance}px)` },
-                    { transform: "translateY(0)" }
-                ], { duration: 480, easing: "cubic-bezier(.5,.05,.85,.45)", fill: "both" });
+                const fall = fallAnimation(overlay, dropDistance);
                 animations.push(fall);
                 await fall.finished;
 
@@ -244,4 +241,24 @@ export function connect(home, callback) {
             modal.dispose();
         }
     };
+}
+
+function fallAnimation(element, dropDistance) {
+    return element.animate([
+        { transform: `translateY(-${dropDistance}px)` },
+        { transform: "translateY(0)" }
+    ], { duration: 480, easing: "cubic-bezier(.5,.05,.85,.45)", fill: "both" });
+}
+
+export async function replayDrop(container) {
+    const tile = container?.querySelector(".win-tile");
+    if (!tile || reducedMotion.matches) return;
+    const fall = fallAnimation(tile, 100);
+    await fall.finished;
+    fall.cancel();
+}
+
+export function showReplay(dialog) {
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener("close", () => resolve(), { once: true }));
 }

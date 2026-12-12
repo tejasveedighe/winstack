@@ -107,6 +107,7 @@
     private Task RefreshAsync() => RunAsync(async () =>
     {
         _regularWins = await Wins.ReadRegularWinsAsync();
+        await Stacks.ApplyRollOverAsync();
         var stack = await Stacks.ReadCurrentAsync();
         await ReloadWindowAsync(stack);
     }, "Could not load your wins.", refreshFailed: true);
@@ -306,7 +307,7 @@
             if (!await _animation!.InvokeAsync<bool>("beginSave"))
                 return;
 
-            saved = await Wins.CreateAsync(description, input.Color, _currentStack!.ActiveStackVersionId);
+            saved = await Wins.CreateAsync(description, input.Color, stackId: _currentStack!.Id);
         }
         catch (ArgumentException ex)
         {
@@ -346,6 +347,13 @@
         }
 
         _dialog.Reset();
+        if (saved.StackVersionId != _currentStack!.ActiveStackVersionId)
+        {
+            await ReloadWindowAsync(await Stacks.ReadCurrentAsync());
+            _busy = false;
+            await _animation!.InvokeVoidAsync("finishWithoutDrop");
+            return;
+        }
         if (_wins.Count > 0 && saved.CreatedAt <= _wins[0].CreatedAt)
         {
             // Let the database resolve its timestamp and ID ordering if the clock ties or moves backward.

@@ -12,7 +12,7 @@ Install the .NET 10 SDK, then run these commands from the repository root.
 dotnet restore
 dotnet build --no-restore
 dotnet test --no-build
-dotnet run --project WinStack --no-launch-profile --urls http://localhost:5080
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project WinStack --no-launch-profile --urls http://localhost:5080
 ```
 
 Open `http://localhost:5080`. Record a win with Enter or **Stack a win**. Use **Edit** to correct a description and **Delete** to remove an entry after confirmation. **Load older wins** appends the next group to the bottom of the stack.
@@ -24,18 +24,50 @@ The app creates and migrates `WinStack/data/winstack.db` on startup. Set the `St
 To create and apply a migration manually, install the EF Core CLI and run these commands from the repository root.
 
 ```sh
-dotnet tool install --global dotnet-ef --version 10.0.14
-dotnet ef migrations add DescribeYourChange --project WinStack --output-dir Migrations
-dotnet ef database update --project WinStack
+dotnet tool install --global dotnet-ef --version 10.0.16
+dotnet ef migrations add DescribeYourChange --project WinStack --context AppDbContext --output-dir Migrations
+dotnet ef migrations add DescribeYourChange --project WinStack --context PostgresContext --output-dir Migrations/Postgres
+dotnet ef database update --project WinStack --context AppDbContext
 ```
 
-Win numbers are positions in the current stack and close up after a deletion. Timestamps are stored in UTC. The browser formats them using its locale and time zone.
+Win numbers are positions in the current stack and close up after a deletion. Timestamps are stored in UTC. The browser uses its local zone unless you choose a display time zone in **Settings**. This preference lives in browser storage and also applies to statistics.
 
 In **Add Stack**, choose **None**, **Daily**, **Weekly**, or **Monthly** under **Rollover period**. The default is **None**. To change the current stack’s schedule, choose **Menu** → **Settings** on the home page. For another stack, use the gear button on its **Stacks** card. Choose a period and select **Save**. Changing the period starts the new schedule in the period underway. Switching stacks leaves schedules unchanged.
 
-WinStack checks for rollover when the app opens or reloads in the browser. Boundaries use the browser’s time zone. Days start at local midnight, weeks start Monday at local midnight, and months start at local midnight on the first. Each scheduled stack keeps its name and gets one empty version for every boundary crossed, even while another stack is current. For example, opening a daily stack on Wednesday after Monday adds versions for Tuesday and Wednesday. Reloading again on Wednesday adds none.
+WinStack checks for missed periods on load, when saving a win or preset entry, and every minute in the app process. Each stack uses its own rollover time zone, initially UTC. Select the zone in stack settings. Changing the zone resets the schedule anchor. Days start at local midnight, weeks start Monday at local midnight, and months start at local midnight on the first. Each scheduled stack keeps its name and gets one empty version for every boundary crossed, even while another stack is current. For example, opening a daily stack on Wednesday after Monday adds versions for Tuesday and Wednesday. Reloading again on Wednesday adds none.
 
 The SQLite migration groups existing rollover rows under their original stack name and preserves version numbers and wins. Back up the database before upgrading. The stack stores its schedule and active version ID. Wins belong to individual versions.
+
+## Accounts and database configuration
+
+WinStack has one owner per database. Local mode needs no account and leaves records unowned. Keep that mode on a trusted private network. To require sign-in, set `Accounts__Enabled=true` and supply a private random `Accounts__SetupKey` through the deployment environment. Serve the app over HTTPS. The first registration at `/account` requires the setup key and a password with at least 12 characters including uppercase, lowercase, a digit and a symbol. Registration claims existing stacks and presets, including deleted entries. Remove the setup key after registration. Sign out under **Settings**. An owned database refuses to start in account-free mode.
+
+SQLite is the default. Set `ConnectionStrings__Postgres` to use a dedicated PostgreSQL database as primary storage. Provide a connection with schema migration privileges and verified TLS. Configure secrets outside source control. The app applies the matching migrations on startup. For manual PostgreSQL updates, export the connection variable and use `dotnet ef database update --project WinStack --context PostgresContext`. Changing providers opens a separate database. Use JSON to move your data.
+
+## Backup, restore and sync
+
+Use **Settings → Download JSON** to transfer history between devices or providers. Back up the destination first. Select the JSON file (up to 64 MiB), confirm replacement and choose **Restore**. A transaction replaces the tracker data and binds it to the destination owner. Accounts stay in the destination database. SQLite also supports a consistent raw database download, which includes account records and password hashes. Keep both types of backup private.
+
+The UTF-8 JSON object has `Format` equal to 1 and four arrays. IDs are GUIDs, timestamps are UTC ISO 8601 strings, and soft-deleted entries remain in the file. Owner IDs are cleared on export.
+
+| Array | Fields |
+| --- | --- |
+| Stacks | Id, Name, CreatedAt, IsArchived, RollOverPeriod (0 none, 1 daily, 2 weekly, 3 monthly), RollOverAnchor, TimeZoneId, ActiveStackVersionId, UpdatedAt, Deleted |
+| Versions | Id, StackId, VersionNumber (from 1), CreatedAt |
+| Wins | Id, StackVersionId, CreatedAt, Description, Color, UpdatedAt, Deleted |
+| RegularWins | Id, Description, Color, UpdatedAt, Deleted |
+
+Exactly one visible stack must be active. Each version belongs to one stack. Each win references an existing version. Colors are nullable palette names or six-digit hex values. Restore validates links and identifiers before replacement.
+
+For manual sync from SQLite, set `Sync__Host` to the trusted PostgreSQL hostname and optionally `Sync__Port` (default 5432) and `Sync__RootCertificate` for a private CA. Restart and open **Settings**. Enter `Host=your-host;Database=your-database;Username=your-user;Password=your-password`, select **Test connection**, then **Sync now**. Only these four fields are read. The app verifies the server certificate and keeps the connection string in page memory. Use a dedicated database for the same owner on every device.
+
+Sync reads both histories into memory and merges by GUID. Later UTC update timestamps win. Deletion wins a timestamp tie. Concurrent versions with the same stack and number share one version and retain their wins. Both databases are rewritten in separate transactions, remote first. If interrupted, retry. A restore can be merged with old remote history on the next sync. Keep device clocks accurate and take backups before syncing.
+
+## Statistics
+
+Open **Stats** for all stacks or choose one stack across all its versions. Daily bars, the calendar and the cumulative line show the last 28 days. Empty days show zero without rankings. Top descriptions, hourly counts and the replay use the full visible history. Choose **Replay** to open the full-screen timelapse. Pause, resume or replay it, then use **Close** or Escape to return to Stats. Replay honors reduced motion.
+
+To run the optional PostgreSQL integration test, set `WS_DISPOSABLE_PG` to a fresh empty test database before running `dotnet test --no-build`. The test writes data and leaves it for inspection. Use a new database each run.
 
 ## Run with Podman
 

@@ -1,10 +1,15 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using WinStack.Models;
 
 namespace WinStack.Data;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext : IdentityDbContext<IdentityUser>
 {
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    protected AppDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<Stack> Stacks => Set<Stack>();
     public DbSet<StackVersion> StackVersions => Set<StackVersion>();
 
@@ -14,6 +19,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Stack>().Property(s => s.TimeZoneId).HasDefaultValue("UTC");
         var regularWin = modelBuilder.Entity<RegularWin>();
         regularWin.HasQueryFilter(win => !win.Deleted)
             .Property(x => x.Description)
@@ -35,7 +42,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 value => value,
                 value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
             );
-        stack.HasIndex(item => item.IsArchived).IsUnique().HasFilter("IsArchived = 0 AND Deleted = 0");
+        stack.HasIndex(item => item.IsArchived).IsUnique().HasFilter(Database.IsNpgsql() ? "NOT \"IsArchived\" AND NOT \"Deleted\"" : "IsArchived = 0 AND Deleted = 0");
         stack.HasIndex(item => new { item.CreatedAt, item.Id });
         stack.Property(item => item.RollOverAnchor)
             .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
@@ -58,5 +65,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             );
         win.HasOne(x => x.StackVersion).WithMany().HasForeignKey(x => x.StackVersionId).OnDelete(DeleteBehavior.Restrict);
         win.HasIndex(x => new { x.StackVersionId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
+    }
+}
+
+public sealed class PostgresContext(DbContextOptions<PostgresContext> options) : AppDbContext(options);
+
+public sealed class PostgresDesignFactory : Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFactory<PostgresContext>
+{
+    public PostgresContext CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<PostgresContext>().UseNpgsql(Environment.GetEnvironmentVariable("ConnectionStrings__Postgres") ?? "Host=localhost;Database=winstack").Options);
+}
+
+public sealed class SqliteDesignFactory : Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFactory<AppDbContext>
+{
+    public AppDbContext CreateDbContext(string[] args)
+    {
+        var directory = Path.GetFullPath(Environment.GetEnvironmentVariable("Storage__Directory") ?? "data");
+        Directory.CreateDirectory(directory);
+        var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(directory, "winstack.db")
+        };
+        return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection.ToString()).Options);
     }
 }

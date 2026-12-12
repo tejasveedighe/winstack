@@ -16,6 +16,7 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         await using var transaction = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable
         );
+        if (stackVersionId is null) await StackService.EnsureCurrentVersionAsync(db, clock.GetUtcNow().UtcDateTime);
         var id = stackVersionId ?? await CurrentStackVersionIdAsync(db);
         var stackWins = db.Wins.AsNoTracking().Where(win => win.StackVersionId == id);
         var total = await stackWins.CountAsync();
@@ -44,20 +45,22 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
         return wins.OrderByDescending(win => win.CreatedAt).ThenByDescending(win => win.Id);
     }
 
-    public async Task<Win> CreateAsync(string description, string? color = null, Guid? stackVersionId = null)
+    public async Task<Win> CreateAsync(string description, string? color = null, Guid? stackVersionId = null, Guid? stackId = null)
     {
         ValidateColor(color);
         await using var db = await factory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var win = await CreateAsync(db, description, color, stackVersionId);
+        var win = await CreateAsync(db, description, color, stackVersionId, stackId);
         await transaction.CommitAsync();
         return win;
     }
 
-    private async Task<Win> CreateAsync(AppDbContext db, string description, string? color, Guid? stackVersionId)
+    private async Task<Win> CreateAsync(AppDbContext db, string description, string? color, Guid? stackVersionId, Guid? stackId = null)
     {
+        await StackService.EnsureCurrentVersionAsync(db, clock.GetUtcNow().UtcDateTime);
         var currentId = await CurrentStackVersionIdAsync(db);
-        if (stackVersionId is { } expectedId && expectedId != currentId)
+        if ((stackVersionId is { } expectedId && expectedId != currentId)
+            || (stackId.HasValue && !await StackService.Current(db).AnyAsync(s => s.Id == stackId)))
             throw new ArgumentException("This stack has been archived. Reload the page to add a win.");
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -93,6 +96,7 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
             UpdatedAt = clock.GetUtcNow().UtcDateTime,
         };
         await using var db = await factory.CreateDbContextAsync();
+        win.UserId = await db.Users.Select(u => u.Id).SingleOrDefaultAsync();
         db.RegularWins.Add(win);
         await db.SaveChangesAsync();
         return win;

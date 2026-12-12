@@ -1,0 +1,119 @@
+@page "/settings"
+@using System.Text.Json
+@using WinStack.Services
+@using WinStack.Data
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JS
+@inject Transfer Transfer
+@inject IConfiguration Config
+@inject NavigationManager Navigation
+@inject ILogger<Settings> Log
+
+<PageTitle>Settings · WinStack</PageTitle>
+<main class="container py-4" style="max-width:46rem">
+    <h1>Settings</h1>
+    @if (Config.GetValue<bool>("Accounts:Enabled"))
+    {
+        <form method="post" action="/logout"><AntiforgeryToken /><button class="btn btn-outline-light">Sign out</button></form>
+    }
+    <h2 class="mt-4">Display time zone</h2>
+    <label for="display-zone">Win times and statistics on this device currently use @Zone.Id.</label>
+    <select class="form-select my-2" id="display-zone" @bind="displayZone">
+        <option value="">Browser default</option>
+        @foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
+        {
+            <option value="@zone.Id">@zone.Id</option>
+        }
+    </select>
+    <button class="btn btn-outline-light" @onclick="SaveZone">Apply time zone</button>
+    <h2 class="mt-4">Back up your data</h2>
+    <p>Using @(Local ? "SQLite" : "PostgreSQL"). JSON includes deleted entries and version history.</p>
+    <a class="btn win-primary" href="/backup/json" data-enhance-nav="false">Download JSON</a>
+    @if (Local)
+    {
+        <a class="btn btn-outline-light" href="/backup/sqlite" data-enhance-nav="false">Download SQLite</a>
+        <p class="mt-2">Keep the database private. It includes account records and password hashes.</p>
+    }
+    <h2 class="mt-4">Restore JSON</h2>
+    <InputFile class="form-control" accept=".json" OnChange="SelectFile" disabled="@busy" />
+    <label class="my-3"><input type="checkbox" @bind="confirmed" /> Replace all stacks, wins and presets with this backup.</label>
+    <button class="btn btn-outline-light" disabled="@(busy || !confirmed || file == null)" @onclick="Restore">Restore</button>
+    @if (Local && Config["Sync:Host"] is { Length: > 0 } host)
+    {
+        <h2 class="mt-4">PostgreSQL sync</h2>
+        <p>Use a dedicated WinStack database on @host. Credentials last for this page only. Sync merges both copies, including deletions.</p>
+        <label for="connection">Connection string</label>
+        <input id="connection" type="password" autocomplete="off" class="form-control mb-3" @bind="connection" @bind:event="oninput" />
+        <button class="btn btn-outline-light" disabled="@busy" @onclick="() => Connect(false)">Test connection</button>
+        <button class="btn win-primary" disabled="@busy" @onclick="() => Connect(true)">Sync now</button>
+    }
+    <p class="mt-3" role="status">@message</p>
+</main>
+
+@code {
+    [CascadingParameter] public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+    private string displayZone = "";
+
+    private async Task SaveZone()
+    {
+        await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/browser-time-zone.js");
+        await module.InvokeVoidAsync("saveTimeZone", displayZone);
+        Navigation.Refresh(forceReload: true);
+    }
+
+    private bool Local => string.IsNullOrWhiteSpace(Config.GetConnectionString("Postgres"));
+    private IBrowserFile? file;
+    private bool confirmed, busy;
+    private string connection = "", message = "";
+
+    private void SelectFile(InputFileChangeEventArgs args)
+    {
+        file = args.File;
+        confirmed = false;
+    }
+
+    private Task Restore() => Run(async () =>
+    {
+        if (!confirmed || file == null) return;
+        await using var stream = file.OpenReadStream(64 * 1024 * 1024);
+        var data = await JsonSerializer.DeserializeAsync<Archive>(stream);
+        await Transfer.RestoreAsync(data ?? throw new InvalidDataException());
+        Navigation.NavigateTo("/", forceLoad: true);
+    });
+
+    private Task Connect(bool sync) => Run(async () =>
+    {
+        var input = new Npgsql.NpgsqlConnectionStringBuilder(connection);
+        if (input.Host != Config["Sync:Host"] || string.IsNullOrWhiteSpace(input.Database)
+            || string.IsNullOrWhiteSpace(input.Username) || string.IsNullOrEmpty(input.Password))
+            throw new InvalidDataException();
+        var target = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = input.Host, Database = input.Database, Username = input.Username, Password = input.Password,
+            Port = Config.GetValue("Sync:Port", 5432), Pooling = false,
+            SslMode = Npgsql.SslMode.VerifyFull, RootCertificate = Config["Sync:RootCertificate"]
+        };
+        await using var server = Storage.Server(target.ToString());
+        await server.Database.OpenConnectionAsync();
+        if (sync)
+        {
+            await server.Database.MigrateAsync();
+            await Transfer.SyncAsync(server);
+        }
+        message = sync ? "Sync complete." : "Connection successful.";
+    });
+
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = "Working…";
+        try { await action(); }
+        catch (Exception ex)
+        {
+            Log.LogWarning("Data operation failed ({Type})", ex.GetType().Name);
+            message = "Operation failed. Check your backup or connection and try again.";
+        }
+        finally { busy = false; }
+    }
+}

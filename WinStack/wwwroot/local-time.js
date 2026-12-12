@@ -1,4 +1,6 @@
+import { getTimeZone } from "./js/browser-time-zone.js";
 const displayTime = new Intl.DateTimeFormat(undefined, {
+    timeZone: getTimeZone(),
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
 });
 

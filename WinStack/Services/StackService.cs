@@ -64,24 +64,33 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         return new StackVersionWindow(stack, total, selected, stack.RollOverPeriod, window);
     }
 
-    public async Task<bool> SetRollOverPeriodAsync(Guid id, RollOverPeriod period)
+    public async Task<bool> SetRollOverPeriodAsync(Guid id, RollOverPeriod period, string? zone = null)
     {
+        if (zone != null) TimeZoneInfo.FindSystemTimeZoneById(zone);
         if (!Enum.IsDefined(period))
             throw new ArgumentOutOfRangeException(nameof(period));
         await using var db = await factory.CreateDbContextAsync();
         var now = clock.GetUtcNow().UtcDateTime;
         return await db.Stacks.Where(stack => stack.Id == id).ExecuteUpdateAsync(update => update
-            .SetProperty(stack => stack.UpdatedAt, stack => stack.RollOverPeriod == period ? stack.UpdatedAt : now)
-            .SetProperty(stack => stack.RollOverAnchor, stack => stack.RollOverPeriod == period ? stack.RollOverAnchor : now)
+            .SetProperty(stack => stack.UpdatedAt, stack => stack.RollOverPeriod == period && (zone == null || stack.TimeZoneId == zone) ? stack.UpdatedAt : now)
+            .SetProperty(stack => stack.RollOverAnchor, stack => stack.RollOverPeriod == period && (zone == null || stack.TimeZoneId == zone) ? stack.RollOverAnchor : now)
+            .SetProperty(stack => stack.TimeZoneId, stack => zone ?? stack.TimeZoneId)
             .SetProperty(stack => stack.RollOverPeriod, period)) == 1;
     }
 
-    public async Task ApplyRollOverAsync(TimeZoneInfo timeZone)
+    public async Task ApplyRollOverAsync(TimeZoneInfo? overrideZone = null)
     {
         await using var db = await factory.CreateDbContextAsync();
         // Reserve the SQLite writer before reading version numbers and schedule anchors.
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var now = clock.GetUtcNow().UtcDateTime;
+        await EnsureCurrentVersionAsync(db, clock.GetUtcNow().UtcDateTime, overrideZone);
+        await transaction.CommitAsync();
+    }
+
+    internal static async Task EnsureCurrentVersionAsync(AppDbContext db, DateTime now, TimeZoneInfo? overrideZone = null)
+    {
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1940851)");
         var scheduled = await db.Stacks.Where(stack => stack.RollOverPeriod != RollOverPeriod.None)
             .Select(stack => new
             {
@@ -92,9 +101,10 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         foreach (var item in scheduled)
         {
             var stack = item.Stack;
+            var timeZone = overrideZone ?? TimeZoneInfo.FindSystemTimeZoneById(stack.TimeZoneId);
             var period = stack.RollOverPeriod;
-            var end = GetPeriodStart(now, timeZone, period);
-            var start = GetPeriodStart(stack.RollOverAnchor, timeZone, period);
+            var end = PeriodCalculator.GetPeriodStart(now, timeZone, period);
+            var start = PeriodCalculator.GetPeriodStart(stack.RollOverAnchor, timeZone, period);
             var number = item.Last;
             while (start < end)
             {
@@ -112,7 +122,6 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
             }
         }
         await db.SaveChangesAsync();
-        await transaction.CommitAsync();
     }
 
     public async Task<bool> SetCurrentVersionAsync(Guid stackId, Guid versionId)
@@ -155,18 +164,6 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         return version;
     }
 
-    private static DateOnly GetPeriodStart(DateTime utc, TimeZoneInfo timeZone, RollOverPeriod period)
-    {
-        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone));
-        return period switch
-        {
-            RollOverPeriod.Daily => date,
-            RollOverPeriod.Weekly => date.AddDays(-(((int)date.DayOfWeek + 6) % 7)),
-            RollOverPeriod.Monthly => new DateOnly(date.Year, date.Month, 1),
-            _ => throw new ArgumentOutOfRangeException(nameof(period)),
-        };
-    }
-
     public async Task<int> GetStackCountAsync(CancellationToken cancellationToken = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
@@ -194,8 +191,33 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         ArgumentOutOfRangeException.ThrowIfNegative(selectedIndex);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await EnsureCurrentVersionAsync(db, clock.GetUtcNow().UtcDateTime);
         var total = await db.Stacks.CountAsync(cancellationToken);
         var start = Math.Clamp(selectedIndex - WindowSize / 2, 0, Math.Max(0, total - WindowSize));
+
+        if (db.Database.IsNpgsql())
+        {
+            var page = await db.Stacks.OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
+                .Skip(start).Take(WindowSize).ToListAsync(cancellationToken);
+            var ids = page.Select(s => s.ActiveStackVersionId).ToArray();
+            var query = db.Wins.Where(w => ids.Contains(w.StackVersionId));
+            var groups = await query.GroupBy(w => new { w.StackVersionId, w.Description })
+                .Select(g => new { g.Key.StackVersionId, g.Key.Description, Count = g.Count(), Last = g.Max(w => w.CreatedAt) })
+                .ToListAsync(cancellationToken);
+            var tiles = await query.GroupBy(w => w.StackVersionId)
+                .Select(g => g.OrderByDescending(w => w.CreatedAt).ThenByDescending(w => w.Id).Take(PreviewTileLimit).ToList())
+                .ToListAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new StackWindow(start, page.Select(stack =>
+            {
+                var counts = groups.Where(g => g.StackVersionId == stack.ActiveStackVersionId).ToList();
+                var top = counts.OrderByDescending(g => g.Count).ThenByDescending(g => g.Last).ThenBy(g => g.Description).FirstOrDefault();
+                return new StackSummary(stack.Id, stack.Name, counts.Sum(g => g.Count), stack.CreatedAt,
+                    top?.Description, top?.Count ?? 0, !stack.IsArchived,
+                    tiles.SelectMany(t => t).Where(w => w.StackVersionId == stack.ActiveStackVersionId)
+                        .Select(w => new StackPreviewTile(w.Id, w.Description, w.Color, w.CreatedAt)).ToList());
+            }).ToList());
+        }
 
         // Select the window first so the win aggregates and previews only cover those stacks.
         var rows = await db.Database.SqlQuery<StackSummaryRow>($"""
@@ -297,6 +319,7 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         {
             Id = Guid.CreateVersion7(),
             Name = trimmed,
+            UserId = await db.Users.Select(u => u.Id).SingleOrDefaultAsync(),
             CreatedAt = now,
             UpdatedAt = now,
             RollOverPeriod = period,

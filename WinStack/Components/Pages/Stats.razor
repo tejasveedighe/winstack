@@ -1,0 +1,173 @@
+@page "/stats"
+@using WinStack.Services
+@implements IAsyncDisposable
+@inject Statistics StatsService
+@inject IJSRuntime JS
+
+<PageTitle>Stats · WinStack</PageTitle>
+<main class="container py-4" style="max-width:60rem">
+    <h1>Stats</h1>
+    <label for="scope">Stack</label>
+    <select id="scope" class="form-select" @bind="scope" @bind:after="Load">
+        <option value="">All stacks</option>
+        @foreach (var choice in choices)
+        {
+            <option value="@choice.Key">@choice.Value</option>
+        }
+    </select>
+    @if (report is { } data && data.Timeline.Count > 0)
+    {
+        <p class="mt-3">@data.Timeline.Count wins across @data.Daily.Count active days · @Zone.Id</p>
+        <h2>Daily wins</h2>
+        <p>Last 28 days. Blank days have no recorded wins.</p>
+        <div class="bars">
+            @foreach (var day in days)
+            {
+                var n = data.Daily.GetValueOrDefault(day);
+                <div title="@day · @n wins" style="height:@(100 * n / peak)%"></div>
+            }
+        </div>
+        <div class="d-flex justify-content-between"><span>@days.First()</span><span>@days.Last()</span></div>
+        <h2>Activity calendar</h2>
+        <div class="calendar">
+            @foreach (var day in days)
+            {
+                var n = data.Daily.GetValueOrDefault(day);
+                <div title="@day · @n wins" style="background:rgba(74,222,128,@(Opacity(n)))">@day.ToString("ddd d")<br />@n</div>
+            }
+        </div>
+        <h2>Cumulative wins</h2>
+        <svg viewBox="0 0 600 110" role="img" aria-label="Cumulative wins over the last 28 days">
+            <polyline points="@line" fill="none" stroke="#4ade80" stroke-width="3" />
+        </svg>
+        <h2>Hour of day</h2>
+        <div class="bars">
+            @for (int h = 0; h < 24; h++)
+            {
+                <div title="@h h · @data.Hourly[h] wins" style="height:@(100 * data.Hourly[h] / data.Hourly.Max())%"></div>
+            }
+        </div>
+        <div class="d-flex justify-content-between"><span>00</span><span>12</span><span>23</span></div>
+        <h2>Top wins</h2>
+        @foreach (var pair in data.Top)
+        {
+            <p class="d-flex justify-content-between gap-3 text-break"><span>@pair.Key</span><strong>@pair.Value</strong></p>
+        }
+        <h2>Timelapse</h2>
+        <button class="btn win-primary" aria-haspopup="dialog" @onclick="OpenReplay">Replay</button>
+        <dialog class="timelapse" aria-labelledby="replay-title" @ref="dialog">
+            <header>
+                <h2 id="replay-title">Timelapse</h2>
+                <form method="dialog">
+                    <button class="btn btn-outline-light" autofocus>Close</button>
+                </form>
+            </header>
+            <div class="replay" @ref="stage">
+                <ol class="blocks">
+                    @foreach (var win in data.Timeline.Skip(Math.Max(0, position - 6)).Take(Math.Min(position, 6)).Reverse())
+                    {
+                        <WinBlock @key="win.Id" Win="win" Compact="true" OnEdit="_ => Task.FromResult(false)" OnSetColor="_ => Task.FromResult(false)" />
+                    }
+                </ol>
+            </div>
+            <footer>
+                <progress value="@position" max="@data.Timeline.Count" aria-label="Replay progress"></progress>
+                <span>@position / @data.Timeline.Count wins</span>
+                <button class="btn win-primary" @onclick="Toggle">
+                    @(playing ? "Pause" : position == data.Timeline.Count ? "Replay" : "Resume")
+                </button>
+            </footer>
+        </dialog>
+    }
+    else if (report != null)
+    {
+        <p class="mt-4">No wins recorded yet.</p>
+    }
+</main>
+
+@code {
+    [CascadingParameter] public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+    private Dictionary<Guid, string> choices = [];
+    private Guid? scope;
+    private ActivityReport? report;
+    private DateOnly[] days = [];
+    private int peak, position;
+    private string line = "";
+    private bool playing;
+    private int generation;
+    private ElementReference dialog, stage;
+    private IJSObjectReference? module;
+    private readonly CancellationTokenSource lifetime = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        choices = await StatsService.ChoicesAsync();
+        await Load();
+    }
+
+    private string Opacity(int n) => (0.05 + 0.45 * n / peak).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task Load()
+    {
+        generation++;
+        playing = false;
+        position = 0;
+        var selected = scope;
+        var data = await StatsService.ReadAsync(selected, Zone);
+        if (scope != selected) return;
+        report = data;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Zone));
+        days = Enumerable.Range(-27, 28).Select(today.AddDays).ToArray();
+        peak = Math.Max(1, days.Max(day => data.Daily.GetValueOrDefault(day)));
+        var total = data.Timeline.Count - days.Sum(day => data.Daily.GetValueOrDefault(day));
+        line = string.Join(" ", days.Select((day, i) =>
+        {
+            total += data.Daily.GetValueOrDefault(day);
+            return $"{600 * i / 27},{105 - 100 * total / Math.Max(1, data.Timeline.Count)}";
+        }));
+    }
+
+    private async Task OpenReplay()
+    {
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/stack-animation.js");
+        position = 0;
+        Toggle();
+        StateHasChanged();
+        try
+        {
+            await module.InvokeVoidAsync("showReplay", lifetime.Token, dialog);
+        }
+        finally
+        {
+            playing = false;
+            generation++;
+        }
+    }
+
+    private void Toggle()
+    {
+        if (position == report!.Timeline.Count) position = 0;
+        generation++;
+        playing = !playing;
+        if (playing) position++;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!playing) return;
+        var run = generation;
+        await module!.InvokeVoidAsync("replayDrop", stage);
+        await Task.Delay(220, lifetime.Token);
+        if (!playing || run != generation) return;
+        if (position >= report!.Timeline.Count) playing = false;
+        else position++;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        playing = false;
+        lifetime.Cancel();
+        if (module != null) try { await module.DisposeAsync(); } catch (JSDisconnectedException) { }
+    }
+}

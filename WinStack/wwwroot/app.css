@@ -302,3 +302,4 @@ input::placeholder { color: #a4b0a5; }
 @media (prefers-reduced-motion: reduce) {
     .settling { animation: none; }
 }
+body:has(dialog.timelapse[open]) { overflow: hidden; }
