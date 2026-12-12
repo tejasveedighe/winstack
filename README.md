@@ -6,6 +6,13 @@ WinStack is a single-user accomplishment tracker. Record what you have already d
 
 See the [Codex evidence pack](docs/codex-evidence.md) for lifecycle examples, model attribution, and verification results.
 
+## Live demo
+
+[Open WinStack on Render](https://winstack-app.onrender.com/) · [Sign in directly over HTTPS](https://winstack-app.onrender.com/account?ReturnUrl=%2F)
+
+- Username `tejasveedighe`
+- Request the password privately from the project owner.
+
 ## Run locally
 
 Install the .NET 10 SDK, then run these commands from the repository root.
