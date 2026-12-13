@@ -19,6 +19,7 @@
                     </button>
                 }
             </div>
+            <CustomColor Id="@($"{Id}-custom")" Color="@Color" Disabled="Disabled" OnSelect="SelectAsync" />
             @if (Color is not null)
             {
                 <button type="button" class="quiet-button" disabled="@Disabled" @onclick="() => SelectAsync(null)">Reset color</button>

@@ -164,6 +164,37 @@ public sealed class WinServiceTests : IAsyncLifetime
         Assert.Equal(new[] { next.Id, first.Id }, window.Wins.Select(win => win.Id));
     }
 
+    [Theory]
+    [InlineData("Morning walk", "WALK,   morning!", true)]
+    [InlineData("Morning walk", "Morning walks", false)]
+    [InlineData("Morning walk", "Long morning walk", true)]
+    [InlineData("Run 5 km", "Run 15 km", false)]
+    [InlineData("Go go", "Go", true)]
+    [InlineData("☀️", "❤️", false)]
+    public async Task MakeDefaultMatchesWholeWordsRegardlessOfColor(string saved, string candidate, bool matches)
+    {
+        var preset = await _service.CreateRegularWinAsync(saved, "Blue");
+        var win = await _service.CreateAsync(candidate, "Red");
+        var found = WinService.FindMatchingPresets(await _service.ReadRegularWinsAsync(), win.Description);
+        Assert.Equal(matches ? preset.Id : (Guid?)null, found.SingleOrDefault()?.Id);
+
+        await _service.DeleteRegularWinAsync(preset.Id);
+        Assert.Empty(WinService.FindMatchingPresets(await _service.ReadRegularWinsAsync(), win.Description));
+    }
+
+    [Fact]
+    public async Task MakeDefaultListsAllExactAndSimilarPresets()
+    {
+        await _service.CreateRegularWinAsync("Morning walk");
+        await _service.CreateRegularWinAsync("Long morning walk");
+        await _service.CreateRegularWinAsync("Morning walk", "Blue");
+        await _service.CreateRegularWinAsync("Morning coffee");
+
+        var matches = WinService.FindMatchingPresets(await _service.ReadRegularWinsAsync(), "Morning walk");
+        Assert.Equal(3, matches.Count);
+        Assert.DoesNotContain(matches, preset => preset.Description == "Morning coffee");
+    }
+
     [Fact]
     public async Task RegularWinCanBeLoggedRepeatedlyAndRemovedWithoutChangingHistory()
     {

@@ -46,6 +46,10 @@
                 <ul class="menu">
                     <li><button type="button" class="menu-item" @onclick="StartEdit">Edit</button></li>
                     <li><button type="button" class="menu-item" @onclick="StartColor">Change color</button></li>
+                    @if (OnMakeDefault.HasDelegate)
+                    {
+                        <li><button type="button" class="menu-item" disabled="@Busy" @onclick="MakeDefaultAsync">Make default</button></li>
+                    }
                     <li><button type="button" class="menu-item" @onclick="StartDelete">Delete</button></li>
                 </ul>
             </div>
@@ -67,6 +71,7 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter, EditorRequired] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
     [Parameter, EditorRequired] public Func<(Guid Id, string? Color), Task<bool>> OnSetColor { get; set; } = default!;
+    [Parameter] public EventCallback<(Win Win, ElementReference Opener)> OnMakeDefault { get; set; }
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
 
     private bool _editing;
@@ -86,6 +91,12 @@
         _description = Win.Description;
         _editing = true;
         _focusAction = true;
+    }
+
+    private Task MakeDefaultAsync()
+    {
+        _changingColor = false;
+        return OnMakeDefault.InvokeAsync((Win, _menuButton));
     }
 
     private void StartDelete()

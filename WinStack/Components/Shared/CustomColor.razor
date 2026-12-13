@@ -1,0 +1,31 @@
+<win-custom-color data-color="@(WinPalette.GetHex(Color) ?? WinPalette.DefaultHex)">
+    <button type="button" class="btn btn-sm btn-outline-light" aria-haspopup="dialog"
+            disabled="@Disabled" aria-label="Custom tile color">Custom</button>
+    <input type="hidden" id="@Id" @onchange="args => OnSelect.InvokeAsync(args.Value?.ToString())" />
+    <dialog aria-label="Custom tile color">
+        <header><strong>Custom color</strong><span class="sample"></span><output></output></header>
+        <div class="spectrum" aria-hidden="true"><span></span></div>
+        <label>Hue
+            <input type="range" min="0" max="359" />
+        </label>
+        <div class="channels">
+            @foreach (var channel in new[] { "Red", "Green", "Blue" })
+            {
+                <label>@channel
+                    <input type="number" form="" min="0" max="255" required inputmode="numeric" />
+                </label>
+            }
+        </div>
+        <footer>
+            <button type="button" class="btn btn-outline-light">Cancel</button>
+            <button type="button" class="btn win-primary" data-apply>Apply</button>
+        </footer>
+    </dialog>
+</win-custom-color>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public string? Color { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<string?> OnSelect { get; set; }
+}

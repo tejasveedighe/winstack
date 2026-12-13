@@ -10,7 +10,7 @@
                     var win = _tiles[index];
                     <WinBlock @key="win.Id" Win="win" Number="@(Total - index)"
                               Compact="Compact" Busy="Busy"
-                              OnEdit="OnEdit" OnSetColor="OnSetColor" OnDelete="OnDelete" />
+                              OnEdit="OnEdit" OnSetColor="OnSetColor" OnMakeDefault="OnMakeDefault" OnDelete="OnDelete" />
                 }
             </ol>
         }
@@ -45,6 +45,7 @@
     [Parameter] public bool LoadingOlder { get; set; }
     [Parameter] public Func<(Guid Id, string Description), Task<bool>> OnEdit { get; set; } = default!;
     [Parameter] public Func<(Guid Id, string? Color), Task<bool>> OnSetColor { get; set; } = default!;
+    [Parameter] public EventCallback<(Win Win, ElementReference Opener)> OnMakeDefault { get; set; }
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
     [Parameter] public EventCallback OnLoadOlder { get; set; }
 

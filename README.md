@@ -32,6 +32,26 @@ Open [WinStack](http://localhost:5080) and choose **Register** on the sign-in pa
 - Open **+** in the bottom-right corner of Home. **Add Stack** opens a drawer for a new named stack. **Add Version** immediately starts an empty version of the current stack. Earlier wins remain available under **Stacks → Versions**.
 - Select **WinStack** to return home. The header buttons open **Stats**, **Settings**, **Stacks**, **Regular Wins** and **About**. **Logout** ends your session and returns you to sign-in.
 
+### Reusable wins and tile colors
+
+On Home, open a tile’s **⋯** menu and choose **Make default**. The **Saving as reusable win** dialog shows the description and color. Choose **Save** to create a preset. Your stack count stays the same.
+
+If similar presets exist, the dialog lists them with their colors. Choose **Cancel** to keep your presets unchanged or **Add anyway** to save another copy. Two descriptions match when either contains all the distinct whole words in the other. For example, “Morning walk” matches “Long morning walk” and “Walk, morning!” but “Run 5 km” and “Run 15 km” are separate.
+
+In **Add Win**, the first three presets appear in their saved colors. If you have more, choose **Show more** to search all presets by description. Select a preset to fill in the description and color. You can change either for this win without changing the preset. Manage presets under **Regular Wins**.
+
+To recolor a tile, choose **⋯ → Change color**. In the color controls, choose a swatch, **Default**, or **Custom**. For a custom color, move the hue slider and drag the pin, or enter red, green, and blue values from 0 to 255. Choose **Apply** to use the previewed color or **Cancel** to keep the previous color.
+
+### Managing wins and stacks
+
+Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
+
+Creating a stack archives the previous stack with its wins. The new stack stays current after reload.
+
+Open **Stacks** in the header to browse stacks in creation order. Use the side previews or dots to select a stack. With a dot focused, use the arrow keys to step through stacks and Home or End to jump to either end. The card shows when the stack was created, plus the win count and most frequent win description from its active version. Choose **Use** to make that stack current while staying on the carousel. If all stacks have been deleted, choose **Create your first stack** to resume tracking.
+
+Choose **Versions** on a stack card to open its active version. Choose **Add version** to start an empty version immediately. It becomes active for that stack and keeps the same rollover schedule. Automatic rollovers create numbered versions of the same stack, including periods with zero wins. Stacks already stored before version tracking start at V1. Choose a chip or use the adjacent arrows to browse, and copy the numbered URL to reopen a specific version. Browsing leaves the active version unchanged. Select **Make v1 current** (or the corresponding version number) to resume adding wins there. This changes only that stack’s active version. The next rollover appends a new version after the highest existing number. Select **Back** to return to **Stacks**. Tile menus work in closed versions.
+
 ## Database and migrations
 
 The app creates and migrates `WinStack/data/winstack.db` on startup. Set the `Storage__Directory` environment variable to use a different directory. Relative paths resolve from the app's content root. Stop the app before copying the database for a file-based backup.
@@ -135,16 +155,6 @@ podman compose run --rm winstack-tests ls -l /test-results
 
 The test command exits nonzero if tests fail. The `winstack-test-results` volume retains TRX reports with failure details after the test container is removed.
 
-Use **Regular Wins** in the navigation to manage presets. A preset can carry a default color. In **Add Win**, select the preset to fill the description and color, then adjust either before saving. Use the overflow button on a tile to edit it, change its color, or delete it. The color picker includes swatches, a custom color input, and a default option.
-
-Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
-
-Creating a stack archives the previous stack with its wins. The new stack stays current after reload.
-
-Open **Stacks** in the header to browse stacks in creation order. Use the side previews or dots to select a stack. With a dot focused, use the arrow keys to step through stacks and Home or End to jump to either end. The card shows when the stack was created, plus the win count and most frequent win description from its active version. Choose **Use** to make that stack current while staying on the carousel. If all stacks have been deleted, choose **Create your first stack** to resume tracking.
-
-Choose **Versions** on a stack card to open its active version. Choose **Add version** to start an empty version immediately. It becomes active for that stack and keeps the same rollover schedule. Automatic rollovers create numbered versions of the same stack, including periods with zero wins. Stacks already stored before version tracking start at V1. Choose a chip or use the adjacent arrows to browse, and copy the numbered URL to reopen a specific version. Browsing leaves the active version unchanged. Select **Make v1 current** (or the corresponding version number) to resume adding wins there. This changes only that stack’s active version. The next rollover appends a new version after the highest existing number. Select **Back** to return to **Stacks**. Tile menus work in closed versions.
-
 ### Browser smoke test
 
 Start with an empty storage directory. Open `/` and confirm it redirects to `/login`. On both sign-in and registration, check that five example stacks appear beside the form on desktop and above it on narrow screens. Verify the password requirements appear below the registration password field. Register, choose **Logout** and confirm that reopening Home requires sign-in.
@@ -153,7 +163,13 @@ Sign back in and check for “Add your first win!” and a zero count. Open **Ad
 
 Choose **+ → Add Version** and confirm the stack name stays the same, the count resets to zero and the previous win remains visible in the earlier version.
 
-At a viewport around 375 pixels wide, check that the header buttons, dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
+At a viewport around 375 pixels wide, check that the header buttons, dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound.
+
+In **Custom**, drag the pin and verify the RGB values change. Enter 256 in one field and check that **Apply** is disabled. Press Escape and verify that **Add Win** stays open. Reopen the picker, apply RGB values 18, 52, 86 and check for `#123456`.
+
+Choose **Make default** on a colored tile and confirm with **Save**. Repeat, check the matching presets, and cancel. Verify only one copy exists. Repeat with **Add anyway** and verify both copies appear and the stack count stays unchanged.
+
+With four presets, check that three appear in their saved colors. Open **Show more**, try a search with no results, then search for the fourth preset and select it. Verify that the preset populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
 
 Open **Stacks** after creating a second stack. Check that the current stack is selected and its dot has a ring. Browse with the side previews, dots, arrow keys, and Home and End. Verify that the carousel stops at both ends, that the dots fit at a narrow viewport, and that reduced motion uses a fade. Choose **Use** on the earlier stack and verify that the button and dot ring update on the carousel. Open the home page and reload to confirm it shows the selected stack.
 

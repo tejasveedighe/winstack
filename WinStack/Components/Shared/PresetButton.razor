@@ -1,0 +1,27 @@
+<button type="button" class="btn btn-sm win-preset" disabled="@Disabled"
+        style="background-color: @Hex; color: @TextColor"
+        @onclick="() => OnSelect.InvokeAsync(Preset)">@Preset.Description</button>
+
+@code {
+    [Parameter, EditorRequired] public RegularWin Preset { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<RegularWin> OnSelect { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private string Hex => WinPalette.GetHex(Preset.Color) ?? WinPalette.DefaultHex;
+
+    private string TextColor
+    {
+        get
+        {
+            var rgb = Convert.FromHexString(Hex[1..]);
+            var luminance = .2126 * Linear(rgb[0]) + .7152 * Linear(rgb[1]) + .0722 * Linear(rgb[2]);
+            return luminance > .179 ? "black" : "white";
+        }
+    }
+
+    private static double Linear(byte channel)
+    {
+        var value = channel / 255d;
+        return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
+    }
+}

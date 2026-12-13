@@ -1,0 +1,13 @@
+dialog { width: min(25rem, 92vw); overflow-wrap: anywhere; }
+.dialog-body { max-height: 55dvh; overflow-y: auto; }
+ul { max-height: 24dvh; overflow-y: auto; }
+li { padding-block: .25rem; }
+span {
+    display: inline-block;
+    width: .9rem;
+    height: .9rem;
+    margin-right: .5rem;
+    border: 1px solid #ffffff80;
+    border-radius: 50%;
+    background: var(--win-color, #263b30);
+}

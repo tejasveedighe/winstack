@@ -1,0 +1,87 @@
+@using WinStack.Services
+@inject DialogService Dialogs
+@inject WinService Wins
+@inject ILogger<SavePresetDialog> Logger
+
+<dialog class="dialog save-preset" data-dialog="@nameof(SavePresetDialog)"
+        aria-labelledby="save-preset-title" aria-busy="@(_saving ? "true" : "false")">
+    <div class="dialog-content">
+        <div class="dialog-header">
+            <h2 class="dialog-title fs-5" id="save-preset-title">Saving as reusable win</h2>
+        </div>
+        <div class="dialog-body">
+            @if (_win is not null)
+            {
+                <p class="fw-semibold"><span style="@WinPalette.TileStyle(_win.Color)"></span>@_win.Description</p>
+                @if (_matches.Count > 0)
+                {
+                    <p>These regular wins already exist:</p>
+                    <ul class="list-unstyled">
+                        @foreach (var match in _matches)
+                        {
+                            <li><span style="@WinPalette.TileStyle(match.Color)"></span>@match.Description</li>
+                        }
+                    </ul>
+                    <p class="mb-0">Do you still want to add this win as a regular win?</p>
+                }
+                else
+                {
+                    <p class="mb-0">Add this win to Regular Wins?</p>
+                }
+            }
+            @if (_error is not null)
+            {
+                <p class="feedback" role="alert">@_error</p>
+            }
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn btn-outline-light" data-bs-dismiss="dialog" disabled="@_saving" autofocus>Cancel</button>
+            <button type="button" class="btn win-primary" disabled="@_saving" @onclick="SaveAsync">
+                @(_matches.Count > 0 ? "Add anyway" : "Save")
+            </button>
+        </div>
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public EventCallback<RegularWin> OnSaved { get; set; }
+
+    private Win? _win;
+    private IReadOnlyList<RegularWin> _matches = [];
+    private bool _saving;
+    private string? _error;
+
+    public async Task OpenAsync(Win win, IReadOnlyList<RegularWin> matches, ElementReference opener)
+    {
+        _win = win;
+        _matches = matches;
+        _error = null;
+        StateHasChanged();
+        await Dialogs.OpenAsync<SavePresetDialog>(opener);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _win is null)
+            return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            var saved = await Wins.CreateRegularWinAsync(_win.Description, _win.Color);
+            _win = null;
+            await OnSaved.InvokeAsync(saved);
+            await Dialogs.CloseAsync<SavePresetDialog>();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not complete saving the regular win");
+            _error = _win is null ? "Saved. Close this dialog to continue." : "Could not save this regular win. Try again.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

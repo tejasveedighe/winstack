@@ -1,0 +1,47 @@
+@inject WinStack.Services.DialogService Dialogs
+
+<dialog class="dialog preset-search" data-dialog="@nameof(PresetSearch)" aria-labelledby="preset-title">
+    <div class="dialog-content">
+        <div class="dialog-header">
+            <h2 class="dialog-title fs-5" id="preset-title">Regular wins</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="Close"></button>
+        </div>
+        <div class="dialog-body">
+            <input type="search" class="form-control mb-3" placeholder="Search regular wins"
+                   aria-label="Search regular wins" autofocus @bind="_query" @bind:event="oninput" />
+            <div class="win-presets d-flex flex-column gap-2">
+                @foreach (var preset in RegularWins.Where(Matches))
+                {
+                    <PresetButton @key="preset.Id" Preset="preset" OnSelect="ChooseAsync" />
+                }
+                @if (!RegularWins.Any(Matches))
+                {
+                    <p role="status">No matching regular wins.</p>
+                }
+            </div>
+        </div>
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RegularWin> RegularWins { get; set; } = [];
+    [Parameter, EditorRequired] public EventCallback<RegularWin> OnSelect { get; set; }
+
+    private string _query = "";
+
+    private bool Matches(RegularWin preset) =>
+        preset.Description.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public async Task OpenAsync(ElementReference opener)
+    {
+        _query = "";
+        StateHasChanged();
+        await Dialogs.OpenAsync<PresetSearch>(opener);
+    }
+
+    private async Task ChooseAsync(RegularWin preset)
+    {
+        await OnSelect.InvokeAsync(preset);
+        await Dialogs.CloseAsync<PresetSearch>();
+    }
+}

@@ -15,12 +15,16 @@
                 <div>
                     <div class="form-label">Regular wins</div>
                     <div class="win-presets d-flex flex-wrap gap-2">
-                        @foreach (var preset in RegularWins)
+                        @foreach (var preset in RegularWins.Take(PreviewCount))
                         {
-                            <button type="button" class="btn btn-sm btn-outline-light" disabled="@Saving"
-                                    @onclick="() => SelectPreset(preset)">@preset.Description</button>
+                            <PresetButton Preset="preset" Disabled="Saving" OnSelect="SelectPreset" />
                         }
                     </div>
+                    @if (RegularWins.Count > PreviewCount)
+                    {
+                        <button @ref="_more" type="button" class="btn btn-link btn-sm" aria-haspopup="dialog"
+                                disabled="@Saving" @onclick="() => _search.OpenAsync(_more)">Show more</button>
+                    }
                 </div>
             }
             <div>
@@ -44,6 +48,7 @@
         </div>
     </form>
 </dialog>
+<PresetSearch @ref="_search" RegularWins="RegularWins" OnSelect="SelectPreset" />
 
 @code {
     [Parameter] public IReadOnlyList<RegularWin> RegularWins { get; set; } = [];
@@ -51,6 +56,9 @@
     [Parameter] public string? Error { get; set; }
     [Parameter] public EventCallback<(string Description, string? Color)> OnSubmit { get; set; }
 
+    private ElementReference _more;
+    private PresetSearch _search = default!;
+    private const int PreviewCount = 3;
     private string _description = "";
     private string? _color;
 

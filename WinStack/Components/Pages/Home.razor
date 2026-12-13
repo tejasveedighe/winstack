@@ -23,6 +23,10 @@
     </div>
 
     <div class="win-stage w-100">
+        @if (_presetMessage is not null)
+        {
+            <p class="text-center" role="status">@_presetMessage</p>
+        }
         @if (_error is not null)
         {
             <div class="feedback" role="alert">
@@ -44,7 +48,7 @@
                           DropFoundation="_dropFoundation"
                           Busy="@(!RendererInfo.IsInteractive || _busy || _needsRefresh)"
                           LoadingOlder="_loadingOlder" OnEdit="EditAsync" OnSetColor="SetColorAsync"
-                          OnDelete="DeleteAsync" OnLoadOlder="LoadOlderAsync" />
+                          OnMakeDefault="MakeDefaultAsync" OnDelete="DeleteAsync" OnLoadOlder="LoadOlderAsync" />
         }
         @if (_pending is { } incoming)
         {
@@ -55,6 +59,7 @@
         }
     </div>
 
+    <SavePresetDialog @ref="_presetDialog" OnSaved="PresetSaved" />
     <AddWinDialog @ref="_dialog" RegularWins="_regularWins" Saving="_busy" Error="@_saveError" OnSubmit="CreateAsync" />
 
     <div class="stack-actions">
@@ -100,6 +105,8 @@
     private bool _needsRefresh;
     private bool _loadingOlder;
     private string? _error;
+    private SavePresetDialog _presetDialog = default!;
+    private string? _presetMessage;
 
     protected override async Task OnInitializedAsync() => await RefreshAsync();
 
@@ -392,6 +399,19 @@
         return saved;
     }
 
+    private Task MakeDefaultAsync((Win Win, ElementReference Opener) request) => RunAsync(async () =>
+    {
+        _regularWins = await Wins.ReadRegularWinsAsync();
+        var matches = WinService.FindMatchingPresets(_regularWins, request.Win.Description);
+        await _presetDialog.OpenAsync(request.Win, matches, request.Opener);
+    }, "Could not check your regular wins.");
+
+    private void PresetSaved(RegularWin preset)
+    {
+        _regularWins.Add(preset);
+        _presetMessage = "Saved to Regular Wins. Choose it in Add Win.";
+    }
+
     private Task DeleteAsync(Guid id) => RunAsync(async () =>
     {
         if (!await Wins.DeleteAsync(id))
@@ -443,6 +463,7 @@
 
         _busy = true;
         _error = null;
+        _presetMessage = null;
         StateHasChanged();
         try
         {

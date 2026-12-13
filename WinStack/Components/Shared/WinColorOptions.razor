@@ -13,12 +13,7 @@
             }
         </button>
     }
-    <div class="d-flex align-items-center gap-2">
-        <label for="@Id" class="small">Custom</label>
-        <input id="@Id" type="color" class="form-control form-control-color" aria-label="Custom tile color"
-               value="@(WinPalette.GetHex(Color) ?? WinPalette.DefaultHex)" disabled="@Disabled"
-               @oninput="args => OnSelect.InvokeAsync(args.Value?.ToString())" />
-    </div>
+    <CustomColor Id="@Id" Color="@Color" Disabled="Disabled" OnSelect="OnSelect" />
     @if (Color is not null)
     {
         <span class="small">@WinPalette.GetHex(Color)</span>

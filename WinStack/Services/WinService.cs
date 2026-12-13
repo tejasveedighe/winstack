@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using WinStack.Data;
 using WinStack.Models;
@@ -83,6 +84,28 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.RegularWins.AsNoTracking().OrderBy(win => win.Id).ToListAsync();
+    }
+
+    public static List<RegularWin> FindMatchingPresets(IEnumerable<RegularWin> presets, string description)
+    {
+        var words = DescriptionWords(description);
+        return presets.Where(preset =>
+        {
+            var other = DescriptionWords(preset.Description);
+            return words.IsSubsetOf(other) || other.IsSubsetOf(words);
+        }).ToList();
+    }
+
+    private static HashSet<string> DescriptionWords(string description)
+    {
+        var normalized = description.Trim().Normalize();
+        var words = Regex.Matches(normalized, @"[\p{L}\p{N}][\p{L}\p{M}\p{N}]*")
+            .Select(match => match.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // An empty set would match every win for an emoji-only description.
+        if (words.Count == 0)
+            words.Add(normalized);
+        return words;
     }
 
     public async Task<RegularWin> CreateRegularWinAsync(string description, string? color = null)

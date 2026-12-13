@@ -209,3 +209,8 @@ body {
     83% { transform: translateY(-.35rem); animation-timing-function: ease-in; }
     100% { transform: translateY(0); }
 }
+
+.win-preset:hover, .win-preset:focus-visible { outline: 2px solid white; }
+.preset-search { width: min(24rem, 92vw); }
+.preset-search .win-presets { max-height: 45dvh; }
+.preset-search .win-preset { flex-shrink: 0; text-align: left; }
