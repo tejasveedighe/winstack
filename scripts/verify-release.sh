@@ -49,7 +49,11 @@ token() {
 request / 302
 request /_framework/blazor.web.js 200
 test -s "$work/body"
+request /js/accounts.js 200
 request /register 200
+request /register 200 --data-urlencode "__RequestVerificationToken=$(token)" \
+    -d "username=smoke&password=short"
+grep -Eq 'role="alert">[^<]+' "$work/body"
 request /register 302 --data-urlencode "__RequestVerificationToken=$(token)" \
     -d "username=smoke&password=$password"
 request / 200
@@ -57,6 +61,13 @@ grep -q 'Add your first win!' "$work/body"
 grep -q '>Logout</button>' "$work/body"
 request /logout 302 --data-urlencode "__RequestVerificationToken=$(token)"
 request / 302
+request /login 200
+request /login 200 --data-urlencode "__RequestVerificationToken=$(token)" \
+    -d "username=smoke&password=incorrect"
+grep -q 'username or password is incorrect' "$work/body"
+request /login 302 --data-urlencode "__RequestVerificationToken=$(token)" \
+    -d "username=smoke&password=$password"
+request / 200
 tar -czf "$work/WinStack.tar.gz" -C "$work/app" .
 mv "$work/WinStack.tar.gz" TestResults/
 sha256sum TestResults/WinStack.tar.gz

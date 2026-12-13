@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using WinStack.Data;
@@ -24,9 +25,15 @@ public static class Accounts
         {
             if (!await csrf.IsRequestValidAsync(context)) return Results.BadRequest();
             var form = await context.Request.ReadFormAsync();
-            var result = await signIn.PasswordSignInAsync(form["username"].ToString().Trim(),
-                form["password"].ToString(), false, lockoutOnFailure: true);
-            return Results.LocalRedirect(result.Succeeded ? "/" : "/login?error");
+            var username = form["username"].ToString().Trim();
+            var password = form["password"].ToString();
+            if (username.Length == 0 || password.Length == 0)
+                return Form(context, csrf, false, username, "Enter both your username and password.");
+
+            var result = await signIn.PasswordSignInAsync(username, password, false, lockoutOnFailure: true);
+            return result.Succeeded
+                ? Results.LocalRedirect("/")
+                : Form(context, csrf, false, username, "The username or password is incorrect. Check both and try again.");
         }).AllowAnonymous();
 
         app.MapPost("/register", async (HttpContext context, IAntiforgery csrf, AppDbContext db,
@@ -34,10 +41,23 @@ public static class Accounts
         {
             if (!await csrf.IsRequestValidAsync(context)) return Results.BadRequest();
             var form = await context.Request.ReadFormAsync();
-            var failure = Results.LocalRedirect("/register?error");
+            var username = form["username"].ToString().Trim();
+            if (username.Length is 0 or > 256)
+                return Form(context, csrf, true, username, "Enter a username between 1 and 256 characters.");
+
             await using var transaction = await db.Database.BeginTransactionAsync();
-            var user = new IdentityUser(form["username"].ToString().Trim());
-            if (!(await users.CreateAsync(user, form["password"].ToString())).Succeeded) return failure;
+            var user = new IdentityUser(username);
+            var result = await users.CreateAsync(user, form["password"].ToString());
+            if (!result.Succeeded)
+            {
+                var errors = result.Errors.Select(error => error.Code switch
+                {
+                    nameof(IdentityErrorDescriber.DuplicateUserName) => "That username is taken. Choose another or sign in.",
+                    nameof(IdentityErrorDescriber.InvalidUserName) => "Use letters A–Z, numbers or these characters in your username: . _ @ + -",
+                    _ => error.Description
+                });
+                return Form(context, csrf, true, username, string.Join(" ", errors));
+            }
 
             var now = clock.GetUtcNow().UtcDateTime;
             var stack = new Stack { Id = Guid.CreateVersion7(), UserId = user.Id, Name = "My wins", CreatedAt = now };
@@ -57,13 +77,11 @@ public static class Accounts
         });
     }
 
-    private static IResult Form(HttpContext context, IAntiforgery csrf, bool register)
+    private static IResult Form(HttpContext context, IAntiforgery csrf, bool register,
+        string username = "", string error = "")
     {
         var token = csrf.GetAndStoreTokens(context);
         var prompt = register ? "Create account" : "Sign in";
-        var error = !context.Request.Query.ContainsKey("error") ? "" : register
-            ? "Registration failed. Check your password and try a different username."
-            : "Sign-in failed. Check your username and password.";
         var link = register ? """Already registered? <a href="/login">Sign in</a>"""
             : """New to WinStack? <a href="/register">Register</a>""";
         return Results.Content($$"""
@@ -72,6 +90,7 @@ public static class Accounts
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
+                <script defer src="/js/accounts.js"></script>
                 <title>{{prompt}} · WinStack</title>
                 <link rel="stylesheet" href="/app.css">
                 <link rel="stylesheet" href="/accounts.css">
@@ -92,12 +111,19 @@ public static class Accounts
                 </div>
                 <section>
                     <h1>{{prompt}}</h1>
-                    <p role="alert">{{error}}</p>
+                    <p role="alert">{{HtmlEncoder.Default.Encode(error)}}</p>
                     <form method="post" action="{{(register ? "/register" : "/login")}}">
                         <input type="hidden" name="{{token.FormFieldName}}" value="{{token.RequestToken}}">
-                        <label>Username <input name="username" required maxlength="256" autocomplete="username"></label>
-                        <label>Password <input type="password" required name="password" autocomplete="{{(register ? "new" : "current")}}"{{(register ? " aria-describedby=\"password-help\"" : "")}}></label>
-                        {{(register ? "<p id=\"password-help\">Use at least 12 characters with uppercase and lowercase letters, a number and a symbol.</p>" : "")}}
+                        <label>Username
+                            <input name="username" required maxlength="256" autocomplete="username"
+                                   value="{{HtmlEncoder.Default.Encode(username)}}" aria-describedby="username-help">
+                        </label>
+                        <p class="field-help" id="username-help" aria-live="polite"></p>
+                        <label>Password
+                            <input type="password" required name="password" aria-describedby="password-help"
+                                   autocomplete="{{(register ? "new-password" : "current-password")}}"{{(register ? " minlength=12" : "")}}>
+                        </label>
+                        <p class="field-help" id="password-help" aria-live="polite">{{(register ? "Use at least 12 characters with uppercase and lowercase letters, a number and a symbol." : "")}}</p>
                         <button>{{prompt}}</button>
                     </form>
                     <p class="switch">{{link}}</p>

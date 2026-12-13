@@ -92,7 +92,7 @@ input {
     color: white;
     font-weight: 400;
 }
-#password-help { color: var(--secondary); font-size: .875rem; margin-top: .5rem; }
+.field-help:not(:empty) { color: var(--secondary); font-size: .875rem; margin-top: .5rem; }
 button {
     margin-top: 1.5rem;
     border: 0;
@@ -100,7 +100,9 @@ button {
     color: #101815;
     font-weight: 700;
 }
-button:hover { background: #aff7d8; }
+input[aria-invalid=true] { border-color: #ffb7aa; }
+.field-help.invalid { color: #ffb7aa; }
+button:enabled:hover { background: #aff7d8; }
 .switch { margin-top: 1.25rem; text-align: center; font-size: .95rem; }
 a { color: #93ecc5; text-underline-offset: .2em; }
 
