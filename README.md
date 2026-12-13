@@ -4,33 +4,51 @@
 
 WinStack is an accomplishment tracker with individual user accounts. Record what you have already done and watch the newest win settle onto your stack.
 
-See the [Codex evidence pack](docs/codex-evidence.md) for lifecycle examples, model attribution, and verification results.
+WinStack runs on .NET 10 with Blazor Interactive Server and EF Core. The default setup uses a local SQLite database. Each account has its own stacks, regular wins, and statistics.
 
-## Live demo
-
-[Open WinStack on Render](https://winstack-app.onrender.com/) · [Sign in directly over HTTPS](https://winstack-app.onrender.com/account?ReturnUrl=%2F)
-
-- Username `tejasveedighe`
-- Request the password privately from the project owner.
+[Run locally](#run-locally) · [Sign in](#register-sign-in-and-log-out) · [Record wins](#record-and-organize-wins) · [Back up your data](#backup-and-restore) · [Run with Podman](#run-with-podman) · [Verify a build](#verification)
 
 ## Run locally
 
-Install the .NET 10 SDK, then run these commands from the repository root.
+Install Git and the **.NET 10 SDK**. Run `dotnet --list-sdks` and check for a `10.0.x` entry. The first restore downloads NuGet packages. The browser also loads Bootstrap from jsDelivr.
 
 ```sh
+git clone https://github.com/tejasveedighe/winstack.git
+cd winstack
 dotnet restore
 dotnet build --no-restore
-dotnet test --no-build
-ASPNETCORE_ENVIRONMENT=Development dotnet run --project WinStack --no-launch-profile --urls http://localhost:5080
+dotnet run --project WinStack --launch-profile http
 ```
 
-Open [WinStack](http://localhost:5080) and choose **Register** on the sign-in page. Enter a username and a password that meets the requirements below the password field. Registration signs you in and creates your own empty **My wins** stack. No setup key or account flag is required.
+Open [http://localhost:3000](http://localhost:3000). The checked-in HTTP profile starts the development server and may open the browser for you. A redirect to **Sign in** means the app is ready. You can run locally without Podman, PostgreSQL, an EF command-line tool, or a demo account.
+
+Leave the terminal running while you use WinStack. Press **Ctrl+C** to stop it. To return later, run the last command from the repository root and sign in with the same account. By default, your accounts and history stay in `WinStack/data/winstack.db`.
+
+If the terminal reports that port 3000 is already in use, use `dotnet run --project WinStack --launch-profile http --urls http://localhost:5080` and follow the listening address in the terminal.
+
+## Register, sign in, and log out
+
+1. On the sign-in page, select **Register**. Use a unique username of 1–256 characters. Allowed characters are English letters, digits, and `.`, `_`, `@`, `+`, `-`.
+2. Enter at least 12 characters with uppercase and lowercase letters, a digit, and a symbol. The hint below the password shows what is missing. **Create account** becomes available when both fields pass validation.
+3. Select **Create account**. WinStack signs you in and opens an empty **My wins** stack. The example stacks on the account pages are illustrations.
+4. Choose **Logout** in the header or **Settings → Sign out**. Reopening Home now takes you to `/login`.
+5. To return, enter your username and password and select **Sign in**. Both fields are required. After an incorrect sign-in, the form keeps the username and clears the password.
+
+Accounts belong to the database used by the running app. Register separately on a fresh local installation, even if you already use the hosted demo.
 
 ## Record and organize wins
 
-- Choose **Add Win**, enter an accomplishment and press Enter or select **Add**. Use the tile menu to edit, recolor or delete a win. **Load older wins** appends the next group to the bottom of the stack.
-- Open **+** in the bottom-right corner of Home. **Add Stack** opens a drawer for a new named stack. **Add Version** immediately starts an empty version of the current stack. Earlier wins remain available under **Stacks → Versions**.
-- Select **WinStack** to return home. The header buttons open **Stats**, **Settings**, **Stacks**, **Regular Wins** and **About**. **Logout** ends your session and returns you to sign-in.
+Try recording **Morning walk**. Select **Add Win**, enter the description (up to 500 characters), choose a color, then press Enter or select **Add**. The newest tile lands at the top and the count updates on impact. With reduced motion enabled the update is immediate.
+
+| To do this | Choose |
+| --- | --- |
+| Correct or remove a win | Tile **⋯ → Edit**, **Change color**, or **Delete**. Confirm a deletion when prompted. |
+| See earlier wins | **Load older wins** below the stack |
+| Record something you do often | Tile **⋯ → Make default**, then select the preset in **Add Win** next time |
+| Track a different activity | Bottom-right **+ → Add Stack**. Give it a name, for example **Reading**. |
+| Start a fresh count for the same activity | **+ → Add Version**. Previous wins stay in **Stacks → Versions**. |
+| Review your history | **Stats** for charts and replay, or **Stacks** to browse individual versions |
+| Return home | **WinStack** in the header |
 
 ### Reusable wins and tile colors
 
@@ -38,13 +56,13 @@ On Home, open a tile’s **⋯** menu and choose **Make default**. The **Saving 
 
 If similar presets exist, the dialog lists them with their colors. Choose **Cancel** to keep your presets unchanged or **Add anyway** to save another copy. Two descriptions match when either contains all the distinct whole words in the other. For example, “Morning walk” matches “Long morning walk” and “Walk, morning!” but “Run 5 km” and “Run 15 km” are separate.
 
-In **Add Win**, the first three presets appear in their saved colors. If you have more, choose **Show more** to search all presets by description. Select a preset to fill in the description and color. You can change either for this win without changing the preset. Manage presets under **Regular Wins**.
+In **Add Win**, the first three presets appear in their saved colors. If you have more, choose **Show more** to search all presets by description. Select a preset to fill in the description and color. You can change either for this win without changing the preset. To create a preset without logging a win, open **Regular Wins**, enter a description, choose an optional color, and select **Save template**. Use the color button beside a saved preset to recolor it or **Remove** to stop offering it in Add Win.
 
 To recolor a tile, choose **⋯ → Change color**. In the color controls, choose a swatch, **Default**, or **Custom**. For a custom color, move the hue slider and drag the pin, or enter red, green, and blue values from 0 to 255. Choose **Apply** to use the previewed color or **Cancel** to keep the previous color.
 
-### Managing wins and stacks
+### Stacks and versions
 
-Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
+Deleting a win or removing a preset keeps its row in the database and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
 
 Creating a stack archives the previous stack with its wins. The new stack stays current after reload.
 
@@ -52,37 +70,17 @@ Open **Stacks** in the header to browse stacks in creation order. Use the side p
 
 Choose **Versions** on a stack card to open its active version. Choose **Add version** to start an empty version immediately. It becomes active for that stack and keeps the same rollover schedule. Automatic rollovers create numbered versions of the same stack, including periods with zero wins. Stacks already stored before version tracking start at V1. Choose a chip or use the adjacent arrows to browse, and copy the numbered URL to reopen a specific version. Browsing leaves the active version unchanged. Select **Make v1 current** (or the corresponding version number) to resume adding wins there. This changes only that stack’s active version. The next rollover appends a new version after the highest existing number. Select **Back** to return to **Stacks**. Tile menus work in closed versions.
 
-## Database and migrations
+### Time zones and automatic rollover
 
-The app creates and migrates `WinStack/data/winstack.db` on startup. Set the `Storage__Directory` environment variable to use a different directory. Relative paths resolve from the app's content root. Stop the app before copying the database for a file-based backup.
-
-To create and apply a migration manually, install the EF Core CLI and run these commands from the repository root.
-
-```sh
-dotnet tool install --global dotnet-ef --version 10.0.16
-dotnet ef migrations add DescribeYourChange --project WinStack --context AppDbContext --output-dir Migrations
-dotnet ef migrations add DescribeYourChange --project WinStack --context PostgresContext --output-dir Migrations/Postgres
-dotnet ef database update --project WinStack --context AppDbContext
-```
-
-Win numbers are positions in the current stack and close up after a deletion. Timestamps are stored in UTC. The browser uses its local zone unless you choose a display time zone in **Settings**. This preference lives in browser storage and also applies to statistics.
+Win numbers are positions in the current stack and close up after a deletion. Timestamps are stored in UTC. Win times and statistics use the browser’s local time zone by default. Under **Settings → Display time zone**, select a zone and choose **Apply time zone** to save it on this device. Each stack has a separate time zone for automatic rollover.
 
 In **Add Stack**, choose **None**, **Daily**, **Weekly**, or **Monthly** under **Rollover period**. The default is **None**. To change a schedule, open **Stacks** and choose the gear on the stack card. Choose a period and select **Save**. Changing the period starts the new schedule in the period underway. Switching stacks leaves schedules unchanged.
 
 WinStack checks for missed periods on load, when saving a win or preset entry, and every minute in the app process. Each stack uses its own rollover time zone, initially UTC. Select the zone in stack settings. Changing the zone resets the schedule anchor. Days start at local midnight, weeks start Monday at local midnight, and months start at local midnight on the first. Each scheduled stack keeps its name and gets one empty version for every boundary crossed, even while another stack is current. For example, opening a daily stack on Wednesday after Monday adds versions for Tuesday and Wednesday. Reloading again on Wednesday adds none.
 
-The SQLite migration groups existing rollover rows under their original stack name and preserves version numbers and wins. Back up the database before upgrading. The stack stores its schedule and active version ID. Wins belong to individual versions.
+## Statistics
 
-## Accounts and database configuration
-
-Sign-in is required in every environment, including development. Serve remote deployments over HTTPS. Back up the database before upgrading. Startup applies the migration that allows one current stack per user.
-
-- **Anyone who can reach the site can register.** Every account starts with its own empty **My wins** stack. Existing accounts keep their data. Legacy records without an owner remain in the database and are not assigned to anyone. Passwords require at least 12 characters including uppercase, lowercase, a digit and a symbol.
-- Use `/login` to sign in or follow **Register** to create an account. The old `/account` link redirects to login. Choose **Logout** in the header or **Sign out** under **Settings**.
-
-To verify isolation, register two accounts in separate browser sessions, add a distinct win and preset in each, then compare **Stacks**, **Stats** and **Download JSON**. Each session should show only its own data, including after signing out and back in.
-
-SQLite is the default. Set `ConnectionStrings__Postgres` to use a dedicated PostgreSQL database as primary storage. Provide a connection with schema migration privileges and verified TLS. Configure secrets outside source control. The app applies the matching migrations on startup. For manual PostgreSQL updates, export the connection variable and use `dotnet ef database update --project WinStack --context PostgresContext`. Changing providers opens a separate database. Use JSON to move your data.
+Open **Stats** for all stacks or choose one stack across all its versions. Daily bars, the calendar and the cumulative line show the last 28 days. Empty days show zero without rankings. Top descriptions, hourly counts and the replay use the full visible history. Choose **Replay** to open the full-screen timelapse. Pause, resume or replay it, then use **Close** or Escape to return to Stats. Replay honors reduced motion.
 
 ## Backup and restore
 
@@ -99,11 +97,40 @@ The UTF-8 JSON object has `Format` equal to 1 and four arrays. IDs are GUIDs, ti
 
 Exactly one visible stack must be active. Each version belongs to one stack. Each win references an existing version. Colors are nullable palette names or six-digit hex values. Restore validates links and identifiers before replacement.
 
-## Statistics
+## Live demo
 
-Open **Stats** for all stacks or choose one stack across all its versions. Daily bars, the calendar and the cumulative line show the last 28 days. Empty days show zero without rankings. Top descriptions, hourly counts and the replay use the full visible history. Choose **Replay** to open the full-screen timelapse. Pause, resume or replay it, then use **Close** or Escape to return to Stats. Replay honors reduced motion.
+[Open WinStack on Render](https://winstack-app.onrender.com/) · [Sign in directly over HTTPS](https://winstack-app.onrender.com/login)
 
-To run the optional PostgreSQL integration test, set `WS_DISPOSABLE_PG` to a fresh empty test database before running `dotnet test --no-build`. The test writes data and leaves it for inspection. Use a new database each run.
+- Username `tejasveedighe`
+- Request the password privately from the project owner.
+
+## Database and migrations
+
+With the local run command, the app creates and migrates `WinStack/data/winstack.db` on startup. Set the `Storage__Directory` environment variable to use a different directory. Relative paths resolve from the app's content root. Stop the app before copying the database for a file-based backup.
+
+### Schema changes for contributors
+
+Skip this step when running an existing checkout. After changing the data model, generate migrations for both providers and review the generated files. Install the EF Core CLI once if needed. The last command applies the SQLite migrations manually.
+
+```sh
+dotnet tool install --global dotnet-ef --version 10.0.16
+dotnet ef migrations add DescribeYourChange --project WinStack --context AppDbContext --output-dir Migrations
+dotnet ef migrations add DescribeYourChange --project WinStack --context PostgresContext --output-dir Migrations/Postgres
+dotnet ef database update --project WinStack --context AppDbContext
+```
+
+The SQLite migration groups existing rollover rows under their original stack name and preserves version numbers and wins. Back up the database before upgrading. The stack stores its schedule and active version ID. Wins belong to individual versions.
+
+## Accounts and database configuration
+
+Sign-in is required in every environment, including development. Serve remote deployments over HTTPS. Back up the database before upgrading. Startup applies the migration that allows one current stack per user.
+
+- **Anyone who can reach the site can register.** Every account starts with its own empty **My wins** stack. Existing accounts keep their data. Legacy records without an owner remain in the database and are not assigned to anyone. Passwords require at least 12 characters including uppercase, lowercase, a digit and a symbol.
+- Use `/login` to sign in or follow **Register** to create an account. The old `/account` link redirects to login. Choose **Logout** in the header or **Sign out** under **Settings**.
+
+To verify isolation, register two accounts in separate browser sessions, add a distinct win and preset in each, then compare **Stacks**, **Stats** and **Download JSON**. Each session should show only its own data, including after signing out and back in.
+
+SQLite is the default. Set `ConnectionStrings__Postgres` to use a dedicated PostgreSQL database as primary storage. Provide a connection with schema migration privileges and verified TLS. Configure secrets outside source control. The app applies the matching migrations on startup. For manual PostgreSQL updates, export the connection variable and use `dotnet ef database update --project WinStack --context PostgresContext`. Changing providers opens a separate database. Use JSON to move your data.
 
 ## Run with Podman
 
@@ -144,9 +171,11 @@ For local-only Compose access, change the port mapping to `127.0.0.1:8080:8080`.
 
 ## Verification
 
-Run `dotnet test` from the solution root. The xUnit service tests use fresh SQLite files and apply the checked-in EF Core migrations. The bUnit tests cover the carousel, preview rendering, and stack selection using the same SQLite setup. The browser smoke test below covers the JavaScript transitions and responsive layout.
+After the local build, run `dotnet test --no-build` from the solution root. The xUnit service tests use fresh SQLite files and apply the checked-in EF Core migrations. The bUnit tests cover the carousel, preview rendering, and stack selection using the same SQLite setup. The browser smoke test below covers the JavaScript transitions and responsive layout.
 
-Run the test service on demand and list its saved reports.
+The optional PostgreSQL integration test is skipped unless you set `WS_DISPOSABLE_PG` to the connection string for a fresh empty test database. The test writes data and leaves it for inspection. Use a new database each run.
+
+With Podman Compose, run the test service on demand and list its saved reports.
 
 ```sh
 podman compose run --rm --build winstack-tests
@@ -154,6 +183,8 @@ podman compose run --rm winstack-tests ls -l /test-results
 ```
 
 The test command exits nonzero if tests fail. The `winstack-test-results` volume retains TRX reports with failure details after the test container is removed.
+
+See the [Codex evidence pack](docs/codex-evidence.md) for lifecycle examples, model attribution, and verification results.
 
 ### Browser smoke test
 
@@ -176,6 +207,12 @@ Open **Stacks** after creating a second stack. Check that the current stack is s
 In **Add Stack**, verify that the rollover dropdown defaults to **None** and lists all four periods. Create a stack with **Daily**, then open **Stacks** and choose the gear on its card and verify that the settings dialog shows **Daily**. Change the setting and cancel to confirm the saved value stays the same, then repeat and save to confirm it persists. With **Daily** saved, reload after the next local midnight and verify that the stack keeps its name and shows zero wins. Reload again and confirm there is just one new version per elapsed day. Check that the previous version retains its wins. Choose **Add version** and verify the next numbered version opens empty and stays active after reload.
 
 After rollover, choose **Versions** and verify the latest chip is selected and marked **Current**. Open V1, edit a win through its tile menu, then paste the numbered URL into a new tab and confirm the edit persists. Delete the win and check that the count decreases. Check that dates appear below version numbers. Compare empty and tall versions at desktop width and at 375 pixels. The stack should rest on the bottom of the preview, tall stacks should scale to fit, and the pager should stay near the bottom of the viewport. Verify the preview animates on version changes and uses a short fade with reduced motion enabled. Browsing leaves the active version unchanged. Select **Make v1 current** (or the corresponding version number) to resume adding wins there. This changes only that stack’s active version. The next rollover appends a new version after the highest existing number. Select **Back** to return to **Stacks**.
+
+### Troubleshooting
+
+- **The page opens but the buttons stay disabled.** Keep the server running. Check browser network requests for failed Bootstrap imports from jsDelivr and the Blazor connection described below.
+- **Your usual data is missing.** Check the signed-in username, the database provider shown in **Settings**, and the configured storage directory or mounted volume before restoring anything.
+- **The database fails to migrate.** Keep a backup. If the file predates the replacement SQLite migration baseline, test the upgrade on a copy first. Older migration IDs can cause a table-already-exists error.
 
 ### Diagnose container requests
 
