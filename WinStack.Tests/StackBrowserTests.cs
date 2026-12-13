@@ -193,9 +193,10 @@ public sealed class StackBrowserTests : IAsyncLifetime
     }
 
     [Fact]
-    public void HeaderLinksToTheStackBrowser()
+    public void HeaderAlwaysOffersLogoutAndStackNavigation()
     {
         var header = _context.Render<Header>();
+        Assert.Equal("Logout", header.Find("form[method=post][action='/logout'] button[type=submit]").TextContent);
         Assert.Equal("Stacks", header.Find("a[href=stacks]").TextContent);
         Assert.Equal("Regular Wins", header.Find("a[href=regular-wins]").TextContent);
     }

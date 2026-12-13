@@ -1,6 +1,8 @@
+using WinStack.Data;
+
 namespace WinStack.Services;
 
-public sealed class RolloverWorker(IServiceScopeFactory scopes, ILogger<RolloverWorker> log) : BackgroundService
+public sealed class RolloverWorker(Storage storage, TimeProvider clock, ILogger<RolloverWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -9,8 +11,11 @@ public sealed class RolloverWorker(IServiceScopeFactory scopes, ILogger<Rollover
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<StackService>().ApplyRollOverAsync();
+                await using var db = storage.CreateDbContext();
+                db.AllOwners = true;
+                await using var transaction = await db.Database.BeginTransactionAsync(stoppingToken);
+                await StackService.EnsureCurrentVersionAsync(db, clock.GetUtcNow().UtcDateTime);
+                await transaction.CommitAsync(stoppingToken);
             }
             catch (Exception error)
             {

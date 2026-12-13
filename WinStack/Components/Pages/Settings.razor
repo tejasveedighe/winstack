@@ -1,8 +1,6 @@
 @page "/settings"
 @using System.Text.Json
 @using WinStack.Services
-@using WinStack.Data
-@using Microsoft.EntityFrameworkCore
 @inject IJSRuntime JS
 @inject Transfer Transfer
 @inject IConfiguration Config
@@ -12,10 +10,7 @@
 <PageTitle>Settings · WinStack</PageTitle>
 <main class="container py-4 page-flow" style="max-width:46rem">
     <h1>Settings</h1>
-    @if (Config.GetValue<bool>("Accounts:Enabled"))
-    {
-        <form method="post" action="/logout"><AntiforgeryToken /><button class="btn btn-outline-light">Sign out</button></form>
-    }
+    <form method="post" action="/logout"><AntiforgeryToken /><button class="btn btn-outline-light">Sign out</button></form>
     <h2>Display time zone</h2>
     <label for="display-zone">Win times and statistics on this device currently use @Zone.Id.</label>
     <select class="form-select" id="display-zone" @bind="displayZone">
@@ -30,15 +25,7 @@
     <p>Using @(Local ? "SQLite" : "PostgreSQL"). JSON includes deleted entries and version history.</p>
     <div class="settings-actions">
         <a class="btn win-primary" href="/backup/json" data-enhance-nav="false">Download JSON</a>
-        @if (Local)
-        {
-            <a class="btn btn-outline-light" href="/backup/sqlite" data-enhance-nav="false">Download SQLite</a>
-        }
     </div>
-    @if (Local)
-    {
-        <p>Keep the database private. It includes account records and password hashes.</p>
-    }
     <h2>Restore JSON</h2>
     <InputFile class="form-control" accept=".json" OnChange="SelectFile" disabled="@busy" />
     <div class="restore-confirmation">
@@ -46,17 +33,6 @@
         <label for="confirm-restore">Replace all stacks, wins and presets with this backup.</label>
     </div>
     <button class="btn btn-outline-light" disabled="@(busy || !confirmed || file == null)" @onclick="Restore">Restore</button>
-    @if (Local && Config["Sync:Host"] is { Length: > 0 } host)
-    {
-        <h2>PostgreSQL sync</h2>
-        <p>Use a dedicated WinStack database on @host. Credentials last for this page only. Sync merges both copies, including deletions.</p>
-        <label for="connection">Connection string</label>
-        <input id="connection" type="password" autocomplete="off" class="form-control" @bind="connection" @bind:event="oninput" />
-        <div class="settings-actions">
-            <button class="btn btn-outline-light" disabled="@busy" @onclick="() => Connect(false)">Test connection</button>
-            <button class="btn win-primary" disabled="@busy" @onclick="() => Connect(true)">Sync now</button>
-        </div>
-    }
     <p class="mt-3" role="status">@message</p>
 </main>
 
@@ -74,7 +50,7 @@
     private bool Local => string.IsNullOrWhiteSpace(Config.GetConnectionString("Postgres"));
     private IBrowserFile? file;
     private bool confirmed, busy;
-    private string connection = "", message = "";
+    private string message = "";
 
     private void SelectFile(InputFileChangeEventArgs args)
     {
@@ -91,28 +67,6 @@
         Navigation.NavigateTo("/", forceLoad: true);
     });
 
-    private Task Connect(bool sync) => Run(async () =>
-    {
-        var input = new Npgsql.NpgsqlConnectionStringBuilder(connection);
-        if (input.Host != Config["Sync:Host"] || string.IsNullOrWhiteSpace(input.Database)
-            || string.IsNullOrWhiteSpace(input.Username) || string.IsNullOrEmpty(input.Password))
-            throw new InvalidDataException();
-        var target = new Npgsql.NpgsqlConnectionStringBuilder
-        {
-            Host = input.Host, Database = input.Database, Username = input.Username, Password = input.Password,
-            Port = Config.GetValue("Sync:Port", 5432), Pooling = false,
-            SslMode = Npgsql.SslMode.VerifyFull, RootCertificate = Config["Sync:RootCertificate"]
-        };
-        await using var server = Storage.Server(target.ToString());
-        await server.Database.OpenConnectionAsync();
-        if (sync)
-        {
-            await server.Database.MigrateAsync();
-            await Transfer.SyncAsync(server);
-        }
-        message = sync ? "Sync complete." : "Connection successful.";
-    });
-
     private async Task Run(Func<Task> action)
     {
         if (busy) return;
@@ -122,7 +76,7 @@
         catch (Exception ex)
         {
             Log.LogWarning("Data operation failed ({Type})", ex.GetType().Name);
-            message = "Operation failed. Check your backup or connection and try again.";
+            message = "Operation failed. Check your backup and try again.";
         }
         finally { busy = false; }
     }

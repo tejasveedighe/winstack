@@ -148,7 +148,7 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         return version;
     }
 
-    private static StackVersion AppendVersion(AppDbContext db, Stack stack, int number, DateTime createdAt, DateTime now)
+    internal static StackVersion AppendVersion(AppDbContext db, Stack stack, int number, DateTime createdAt, DateTime now)
     {
         var version = new StackVersion
         {
@@ -223,7 +223,7 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         var rows = await db.Database.SqlQuery<StackSummaryRow>($"""
             WITH StackPage AS (
                 SELECT Id, Name, CreatedAt, IsArchived, ActiveStackVersionId
-                FROM Stacks WHERE Deleted = 0
+                FROM Stacks WHERE Deleted = 0 AND UserId IS {db.OwnerId}
                 ORDER BY CreatedAt, Id LIMIT {WindowSize} OFFSET {start}
             ), DescriptionCounts AS (
                 SELECT w.StackVersionId, w.Description, COUNT(*) AS RepeatCount,
@@ -319,7 +319,7 @@ public sealed class StackService(IDbContextFactory<AppDbContext> factory, TimePr
         {
             Id = Guid.CreateVersion7(),
             Name = trimmed,
-            UserId = await db.Users.Select(u => u.Id).SingleOrDefaultAsync(),
+            UserId = db.OwnerId,
             CreatedAt = now,
             UpdatedAt = now,
             RollOverPeriod = period,

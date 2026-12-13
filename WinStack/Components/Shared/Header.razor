@@ -1,12 +1,16 @@
 <header class="site-header">
     <nav class="header-inner container-fluid d-flex align-items-center justify-content-between" aria-label="Main navigation">
         <a class="wordmark" href="./"><span class="brand-mark" aria-hidden="true"></span>WinStack</a>
-        <div class="d-flex flex-wrap justify-content-end gap-3">
-            <NavLink class="text-link" href="stats">Stats</NavLink>
-            <NavLink class="text-link" href="settings">Settings</NavLink>
-            <NavLink class="text-link" href="stacks">Stacks</NavLink>
-            <NavLink class="text-link" href="regular-wins">Regular Wins</NavLink>
-            <NavLink class="text-link" href="about">About</NavLink>
+        <div class="header-links">
+            <NavLink class="btn btn-outline-light btn-sm" href="stats">Stats</NavLink>
+            <NavLink class="btn btn-outline-light btn-sm" href="settings">Settings</NavLink>
+            <NavLink class="btn btn-outline-light btn-sm" href="stacks">Stacks</NavLink>
+            <NavLink class="btn btn-outline-light btn-sm" href="regular-wins">Regular Wins</NavLink>
+            <NavLink class="btn btn-outline-light btn-sm" href="about">About</NavLink>
+            <form method="post" action="/logout">
+                <AntiforgeryToken />
+                <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
+            </form>
         </div>
     </nav>
 </header>

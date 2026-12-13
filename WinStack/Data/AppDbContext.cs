@@ -10,6 +10,9 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
     protected AppDbContext(DbContextOptions options) : base(options) { }
 
+    public string? OwnerId { get; internal set; }
+    internal bool AllOwners { get; set; }
+
     public DbSet<Stack> Stacks => Set<Stack>();
     public DbSet<StackVersion> StackVersions => Set<StackVersion>();
 
@@ -22,7 +25,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<Stack>().Property(s => s.TimeZoneId).HasDefaultValue("UTC");
         var regularWin = modelBuilder.Entity<RegularWin>();
-        regularWin.HasQueryFilter(win => !win.Deleted)
+        regularWin.HasQueryFilter("Owner", w => AllOwners || w.UserId == OwnerId)
+            .HasQueryFilter("Visible", win => !win.Deleted)
             .Property(x => x.Description)
             .IsRequired()
             .HasMaxLength(Win.MaxDescriptionLength);
@@ -33,7 +37,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             );
 
         var stack = modelBuilder.Entity<Stack>();
-        stack.HasQueryFilter(item => !item.Deleted);
+        stack.HasQueryFilter("Owner", s => AllOwners || s.UserId == OwnerId)
+            .HasQueryFilter("Visible", item => !item.Deleted);
         stack.Property(item => item.Name).IsRequired().HasMaxLength(Stack.MaxNameLength);
         stack.Property(item => item.CreatedAt)
             .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
@@ -42,19 +47,23 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
                 value => value,
                 value => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null
             );
-        stack.HasIndex(item => item.IsArchived).IsUnique().HasFilter(Database.IsNpgsql() ? "NOT \"IsArchived\" AND NOT \"Deleted\"" : "IsArchived = 0 AND Deleted = 0");
+        const string active = "NOT \"IsArchived\" AND NOT \"Deleted\"";
+        stack.HasIndex(s => s.UserId).IsUnique().HasFilter(active);
+        stack.HasIndex(s => s.IsArchived).IsUnique().HasFilter(active + " AND \"UserId\" IS NULL");
         stack.HasIndex(item => new { item.CreatedAt, item.Id });
         stack.Property(item => item.RollOverAnchor)
             .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
         var version = modelBuilder.Entity<StackVersion>();
+        version.HasQueryFilter("Owner", v => Stacks.Any(s => s.Id == v.StackId));
         version.HasOne<Stack>().WithMany().HasForeignKey(item => item.StackId).OnDelete(DeleteBehavior.Restrict);
         version.HasIndex(item => new { item.StackId, item.VersionNumber }).IsUnique();
         version.Property(item => item.CreatedAt)
             .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
         var win = modelBuilder.Entity<Win>();
-        win.HasQueryFilter(win => !win.Deleted);
+        win.HasQueryFilter("Owner", w => StackVersions.Any(v => v.Id == w.StackVersionId))
+            .HasQueryFilter("Visible", win => !win.Deleted);
         win.Property(x => x.Description).IsRequired().HasMaxLength(Win.MaxDescriptionLength);
         win.Property(x => x.CreatedAt)
             .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));

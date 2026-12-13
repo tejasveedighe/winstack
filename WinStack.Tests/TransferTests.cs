@@ -18,6 +18,41 @@ public sealed class TransferTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedDatabaseIsolatesQueriesEditsAndRestore()
+    {
+        var storage = await Open("shared");
+        var alice = storage.ForUser("alice");
+        var bob = storage.ForUser("bob");
+        var stacks = new StackService(alice, TimeProvider.System);
+        var first = await stacks.CreateAsync("Private");
+        var other = new StackService(bob, TimeProvider.System);
+        await other.CreateAsync("Other");
+        var wins = new WinService(alice, TimeProvider.System);
+        var privateWin = await wins.CreateAsync("Private win");
+        var preset = await wins.CreateRegularWinAsync("Private preset");
+        var theirs = new WinService(bob, TimeProvider.System);
+        await theirs.CreateAsync("Other win");
+
+        Assert.Null(await other.GetVersionsWindowAsync(first.Id));
+        Assert.Equal("Other", Assert.Single((await other.GetStackWindowAsync(0)).Stacks).Name);
+        Assert.Empty((await theirs.ReadAsync(10, first.ActiveStackVersionId)).Wins);
+        Assert.False(await theirs.EditAsync(privateWin.Id, "Changed"));
+        Assert.False(await theirs.DeleteAsync(privateWin.Id));
+        await theirs.DeleteRegularWinAsync(preset.Id);
+        Assert.Empty(await theirs.ReadRegularWinsAsync());
+        Assert.Single((await new Statistics(bob).ReadAsync(null, TimeZoneInfo.Utc)).Timeline);
+
+        var transfer = new Transfer(bob);
+        var backup = await transfer.ExportAsync();
+        Assert.Equal("Other win", Assert.Single(backup.Wins).Description);
+        Assert.Empty(backup.RegularWins);
+        await transfer.RestoreAsync(backup);
+        Assert.Equal("Private win", Assert.Single((await wins.ReadAsync(10)).Wins).Description);
+        Assert.Single(await wins.ReadRegularWinsAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => transfer.SnapshotAsync());
+    }
+
+    [Fact]
     public async Task BackupRestoresHistoryAndRejectsBrokenLinks()
     {
         var storage = await Open("local");

@@ -85,10 +85,10 @@ public sealed class Transfer(IDbContextFactory<AppDbContext> factory)
 {
     private static async Task<Archive> ReadAsync(AppDbContext db)
     {
-        var data = new Archive(1, await db.Stacks.IgnoreQueryFilters().AsNoTracking().ToListAsync(),
-            await db.StackVersions.AsNoTracking().ToListAsync(),
-            await db.Wins.IgnoreQueryFilters().AsNoTracking().ToListAsync(),
-            await db.RegularWins.IgnoreQueryFilters().AsNoTracking().ToListAsync());
+        var data = new Archive(1, await db.Stacks.IgnoreQueryFilters(["Visible"]).AsNoTracking().ToListAsync(),
+            await db.StackVersions.IgnoreQueryFilters(["Visible"]).AsNoTracking().ToListAsync(),
+            await db.Wins.IgnoreQueryFilters(["Visible"]).AsNoTracking().ToListAsync(),
+            await db.RegularWins.IgnoreQueryFilters(["Visible"]).AsNoTracking().ToListAsync());
         foreach (var stack in data.Stacks) stack.UserId = null;
         foreach (var win in data.RegularWins) win.UserId = null;
         return data;
@@ -106,13 +106,13 @@ public sealed class Transfer(IDbContextFactory<AppDbContext> factory)
     private static async Task ReplaceAsync(AppDbContext db, Archive data)
     {
         data.Validate();
-        var owner = await db.Users.Select(u => u.Id).SingleOrDefaultAsync();
+        var owner = db.OwnerId;
         foreach (var stack in data.Stacks) stack.UserId = owner;
         foreach (var win in data.RegularWins) win.UserId = owner;
-        await db.Wins.IgnoreQueryFilters().ExecuteDeleteAsync();
-        await db.StackVersions.ExecuteDeleteAsync();
-        await db.Stacks.IgnoreQueryFilters().ExecuteDeleteAsync();
-        await db.RegularWins.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.Wins.IgnoreQueryFilters(["Visible"]).ExecuteDeleteAsync();
+        await db.StackVersions.IgnoreQueryFilters(["Visible"]).ExecuteDeleteAsync();
+        await db.Stacks.IgnoreQueryFilters(["Visible"]).ExecuteDeleteAsync();
+        await db.RegularWins.IgnoreQueryFilters(["Visible"]).ExecuteDeleteAsync();
         db.Stacks.AddRange(data.Stacks);
         db.StackVersions.AddRange(data.Versions);
         db.Wins.AddRange(data.Wins);
@@ -133,6 +133,8 @@ public sealed class Transfer(IDbContextFactory<AppDbContext> factory)
         await using var db = factory.CreateDbContext();
         await using var localTx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         await using var remoteTx = await remote.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (db.OwnerId != null || await remote.Users.AnyAsync())
+            throw new InvalidOperationException("Sync requires account-free databases.");
         var merged = Archive.Merge(await ReadAsync(db), await ReadAsync(remote));
         // EF fixes up navigation properties on attach. Keep each context’s object graph separate.
         var remoteCopy = JsonSerializer.Deserialize<Archive>(JsonSerializer.SerializeToUtf8Bytes(merged))!;
@@ -145,6 +147,8 @@ public sealed class Transfer(IDbContextFactory<AppDbContext> factory)
     public async Task<byte[]> SnapshotAsync()
     {
         await using var db = factory.CreateDbContext();
+        if (db.OwnerId != null)
+            throw new InvalidOperationException("Database downloads require account-free mode.");
         var source = (SqliteConnection)db.Database.GetDbConnection();
         var path = Path.GetTempFileName();
         try

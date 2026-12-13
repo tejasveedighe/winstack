@@ -2,7 +2,7 @@
 
 **No goals. No streaks. Just wins.**
 
-WinStack is a single-user accomplishment tracker. Record what you have already done and watch the newest win settle onto your stack.
+WinStack is an accomplishment tracker with individual user accounts. Record what you have already done and watch the newest win settle onto your stack.
 
 See the [Codex evidence pack](docs/codex-evidence.md) for lifecycle examples, model attribution, and verification results.
 
@@ -24,7 +24,13 @@ dotnet test --no-build
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project WinStack --no-launch-profile --urls http://localhost:5080
 ```
 
-Open `http://localhost:5080`. Record a win with Enter or **Stack a win**. Use **Edit** to correct a description and **Delete** to remove an entry after confirmation. **Load older wins** appends the next group to the bottom of the stack.
+Open [WinStack](http://localhost:5080) and choose **Register** on the sign-in page. Enter a username and a password that meets the requirements below the password field. Registration signs you in and creates your own empty **My wins** stack. No setup key or account flag is required.
+
+## Record and organize wins
+
+- Choose **Add Win**, enter an accomplishment and press Enter or select **Add**. Use the tile menu to edit, recolor or delete a win. **Load older wins** appends the next group to the bottom of the stack.
+- Open **+** in the bottom-right corner of Home. **Add Stack** opens a drawer for a new named stack. **Add Version** immediately starts an empty version of the current stack. Earlier wins remain available under **Stacks → Versions**.
+- Select **WinStack** to return home. The header buttons open **Stats**, **Settings**, **Stacks**, **Regular Wins** and **About**. **Logout** ends your session and returns you to sign-in.
 
 ## Database and migrations
 
@@ -41,7 +47,7 @@ dotnet ef database update --project WinStack --context AppDbContext
 
 Win numbers are positions in the current stack and close up after a deletion. Timestamps are stored in UTC. The browser uses its local zone unless you choose a display time zone in **Settings**. This preference lives in browser storage and also applies to statistics.
 
-In **Add Stack**, choose **None**, **Daily**, **Weekly**, or **Monthly** under **Rollover period**. The default is **None**. To change the current stack’s schedule, choose **Menu** → **Settings** on the home page. For another stack, use the gear button on its **Stacks** card. Choose a period and select **Save**. Changing the period starts the new schedule in the period underway. Switching stacks leaves schedules unchanged.
+In **Add Stack**, choose **None**, **Daily**, **Weekly**, or **Monthly** under **Rollover period**. The default is **None**. To change a schedule, open **Stacks** and choose the gear on the stack card. Choose a period and select **Save**. Changing the period starts the new schedule in the period underway. Switching stacks leaves schedules unchanged.
 
 WinStack checks for missed periods on load, when saving a win or preset entry, and every minute in the app process. Each stack uses its own rollover time zone, initially UTC. Select the zone in stack settings. Changing the zone resets the schedule anchor. Days start at local midnight, weeks start Monday at local midnight, and months start at local midnight on the first. Each scheduled stack keeps its name and gets one empty version for every boundary crossed, even while another stack is current. For example, opening a daily stack on Wednesday after Monday adds versions for Tuesday and Wednesday. Reloading again on Wednesday adds none.
 
@@ -49,13 +55,18 @@ The SQLite migration groups existing rollover rows under their original stack na
 
 ## Accounts and database configuration
 
-WinStack has one owner per database. Local mode needs no account and leaves records unowned. Keep that mode on a trusted private network. To require sign-in, set `Accounts__Enabled=true` and supply a private random `Accounts__SetupKey` through the deployment environment. Serve the app over HTTPS. The first registration at `/account` requires the setup key and a password with at least 12 characters including uppercase, lowercase, a digit and a symbol. Registration claims existing stacks and presets, including deleted entries. Remove the setup key after registration. Sign out under **Settings**. An owned database refuses to start in account-free mode.
+Sign-in is required in every environment, including development. Serve remote deployments over HTTPS. Back up the database before upgrading. Startup applies the migration that allows one current stack per user.
+
+- **Anyone who can reach the site can register.** Every account starts with its own empty **My wins** stack. Existing accounts keep their data. Legacy records without an owner remain in the database and are not assigned to anyone. Passwords require at least 12 characters including uppercase, lowercase, a digit and a symbol.
+- Use `/login` to sign in or follow **Register** to create an account. The old `/account` link redirects to login. Choose **Logout** in the header or **Sign out** under **Settings**.
+
+To verify isolation, register two accounts in separate browser sessions, add a distinct win and preset in each, then compare **Stacks**, **Stats** and **Download JSON**. Each session should show only its own data, including after signing out and back in.
 
 SQLite is the default. Set `ConnectionStrings__Postgres` to use a dedicated PostgreSQL database as primary storage. Provide a connection with schema migration privileges and verified TLS. Configure secrets outside source control. The app applies the matching migrations on startup. For manual PostgreSQL updates, export the connection variable and use `dotnet ef database update --project WinStack --context PostgresContext`. Changing providers opens a separate database. Use JSON to move your data.
 
-## Backup, restore and sync
+## Backup and restore
 
-Use **Settings → Download JSON** to transfer history between devices or providers. Back up the destination first. Select the JSON file (up to 64 MiB), confirm replacement and choose **Restore**. A transaction replaces the tracker data and binds it to the destination owner. Accounts stay in the destination database. SQLite also supports a consistent raw database download, which includes account records and password hashes. Keep both types of backup private.
+Use **Settings → Download JSON** to transfer history between devices or providers. Back up the destination first. Select the JSON file (up to 64 MiB), confirm replacement and choose **Restore**. Export and restore cover only the signed-in user’s tracker data. A restore that conflicts with another user’s record IDs rolls back. The app does not expose whole-database downloads or manual database sync. Keep backups private.
 
 The UTF-8 JSON object has `Format` equal to 1 and four arrays. IDs are GUIDs, timestamps are UTC ISO 8601 strings, and soft-deleted entries remain in the file. Owner IDs are cleared on export.
 
@@ -67,10 +78,6 @@ The UTF-8 JSON object has `Format` equal to 1 and four arrays. IDs are GUIDs, ti
 | RegularWins | Id, Description, Color, UpdatedAt, Deleted |
 
 Exactly one visible stack must be active. Each version belongs to one stack. Each win references an existing version. Colors are nullable palette names or six-digit hex values. Restore validates links and identifiers before replacement.
-
-For manual sync from SQLite, set `Sync__Host` to the trusted PostgreSQL hostname and optionally `Sync__Port` (default 5432) and `Sync__RootCertificate` for a private CA. Restart and open **Settings**. Enter `Host=your-host;Database=your-database;Username=your-user;Password=your-password`, select **Test connection**, then **Sync now**. Only these four fields are read. The app verifies the server certificate and keeps the connection string in page memory. Use a dedicated database for the same owner on every device.
-
-Sync reads both histories into memory and merges by GUID. Later UTC update timestamps win. Deletion wins a timestamp tie. Concurrent versions with the same stack and number share one version and retain their wins. Both databases are rewritten in separate transactions, remote first. If interrupted, retry. A restore can be merged with old remote history on the next sync. Keep device clocks accurate and take backups before syncing.
 
 ## Statistics
 
@@ -113,7 +120,7 @@ podman build -t winstack -f Containerfile .
 podman run -d --name winstack -p 127.0.0.1:8080:8080 -v winstack-data:/data -v winstack-logs:/logs winstack
 ```
 
-WinStack has no authentication. Use a private access layer for remote access. For local-only Compose access, change the port mapping to `127.0.0.1:8080:8080`. A reverse proxy should support WebSockets for the Blazor connection.
+For local-only Compose access, change the port mapping to `127.0.0.1:8080:8080`. A reverse proxy should support WebSockets for the Blazor connection.
 
 ## Verification
 
@@ -132,19 +139,25 @@ Use **Regular Wins** in the navigation to manage presets. A preset can carry a d
 
 Deleting a win or removing a preset keeps its row in SQLite and hides it from the app. Deleted wins are excluded from the stack and its total. Wins previously created from a removed preset stay in the stack.
 
-Choose **Menu** → **Add Stack** at the bottom-right of the home page and enter a name in the drawer. The previous stack is archived with its wins, and new wins go to the current stack. Reloading the page keeps the current stack. The stacks migration assigns existing wins to **My wins**.
+Creating a stack archives the previous stack with its wins. The new stack stays current after reload.
 
 Open **Stacks** in the header to browse stacks in creation order. Use the side previews or dots to select a stack. With a dot focused, use the arrow keys to step through stacks and Home or End to jump to either end. The card shows when the stack was created, plus the win count and most frequent win description from its active version. Choose **Use** to make that stack current while staying on the carousel. If all stacks have been deleted, choose **Create your first stack** to resume tracking.
 
 Choose **Versions** on a stack card to open its active version. Choose **Add version** to start an empty version immediately. It becomes active for that stack and keeps the same rollover schedule. Automatic rollovers create numbered versions of the same stack, including periods with zero wins. Stacks already stored before version tracking start at V1. Choose a chip or use the adjacent arrows to browse, and copy the numbered URL to reopen a specific version. Browsing leaves the active version unchanged. Select **Make v1 current** (or the corresponding version number) to resume adding wins there. This changes only that stack’s active version. The next rollover appends a new version after the highest existing number. Select **Back** to return to **Stacks**. Tile menus work in closed versions.
 
-For a browser smoke test, start with an empty storage directory and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering. Then open the bottom-right **Menu** and choose **Add Stack**. Check that the drawer opens from the right, focuses the name field, and returns focus to **Menu** after Cancel or Escape. Reopen it, create a named stack, and verify that the old tiles fade out, the empty foundation drops into view, and the count resets to zero. Reload and confirm the name and empty foundation persist. Add a win and check that the count becomes one. With reduced motion enabled, verify that the change is immediate.
+### Browser smoke test
 
-At a viewport around 375 pixels wide, check that the dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
+Start with an empty storage directory. Open `/` and confirm it redirects to `/login`. On both sign-in and registration, check that five example stacks appear beside the form on desktop and above it on narrow screens. Verify the password requirements appear below the registration password field. Register, choose **Logout** and confirm that reopening Home requires sign-in.
+
+Sign back in and check for “Add your first win!” and a zero count. Open **Add Win** and verify input focus, Tab containment, and Escape returning focus to the opener. Open it again, enter an accomplishment, select a custom color, check the preview, and submit with Enter. Confirm the prompt gives way to the foundation, the modal closes before the tile drops, and the count changes at impact. Add another tile and check contact, ripple, rebound, and final ordering. Then open the bottom-right **+** and choose **Add Stack**. Check that the drawer opens from the right, focuses the name field, and returns focus to **+** after Cancel or Escape. Reopen it, create a named stack, and verify that the old tiles fade out, the empty foundation drops into view, and the count resets to zero. Reload and confirm the name and empty foundation persist. Add a win and check that the count becomes one. With reduced motion enabled, verify that the change is immediate.
+
+Choose **+ → Add Version** and confirm the stack name stays the same, the count resets to zero and the previous win remains visible in the earlier version.
+
+At a viewport around 375 pixels wide, check that the header buttons, dialog and stack fit without horizontal scrolling. Repeat with reduced motion enabled and confirm the new tile appears without a drop, ripple, or rebound. Verify that a colored regular win populates the dialog and that you can override its color. Use the tile menu to edit, recolor, and delete. Restart with the same storage directory and check that saved descriptions and colors persist.
 
 Open **Stacks** after creating a second stack. Check that the current stack is selected and its dot has a ring. Browse with the side previews, dots, arrow keys, and Home and End. Verify that the carousel stops at both ends, that the dots fit at a narrow viewport, and that reduced motion uses a fade. Choose **Use** on the earlier stack and verify that the button and dot ring update on the carousel. Open the home page and reload to confirm it shows the selected stack.
 
-In **Add Stack**, verify that the rollover dropdown defaults to **None** and lists all four periods. Create a stack with **Daily**, then choose **Menu** → **Settings** on the home page and verify that the settings dialog shows **Daily**. Check that the gear on **Stacks** opens the same settings. Change the setting and cancel to confirm the saved value stays the same, then repeat and save to confirm it persists. With **Daily** saved, reload after the next local midnight and verify that the stack keeps its name and shows zero wins. Reload again and confirm there is just one new version per elapsed day. Check that the previous version retains its wins. Choose **Add version** and verify the next numbered version opens empty and stays active after reload.
+In **Add Stack**, verify that the rollover dropdown defaults to **None** and lists all four periods. Create a stack with **Daily**, then open **Stacks** and choose the gear on its card and verify that the settings dialog shows **Daily**. Change the setting and cancel to confirm the saved value stays the same, then repeat and save to confirm it persists. With **Daily** saved, reload after the next local midnight and verify that the stack keeps its name and shows zero wins. Reload again and confirm there is just one new version per elapsed day. Check that the previous version retains its wins. Choose **Add version** and verify the next numbered version opens empty and stays active after reload.
 
 After rollover, choose **Versions** and verify the latest chip is selected and marked **Current**. Open V1, edit a win through its tile menu, then paste the numbered URL into a new tab and confirm the edit persists. Delete the win and check that the count decreases. Check that dates appear below version numbers. Compare empty and tall versions at desktop width and at 375 pixels. The stack should rest on the bottom of the preview, tall stacks should scale to fit, and the pager should stay near the bottom of the viewport. Verify the preview animates on version changes and uses a short fade with reduced motion enabled. Browsing leaves the active version unchanged. Select **Make v1 current** (or the corresponding version number) to resume adding wins there. This changes only that stack’s active version. The next rollover appends a new version after the highest existing number. Select **Back** to return to **Stacks**.
 
@@ -162,7 +175,7 @@ A Release publish applies `WinStack/web.Release.config` to the base `web.config`
 
 ## Verify and package a release
 
-On Linux with Bash, the .NET 10 SDK, curl, tar and sha256sum, run `./scripts/verify-release.sh` from the repository root. It builds Release, runs the tests, publishes to a temporary directory and starts WinStack on a random loopback port with fresh SQLite storage. It checks the first-win prompt and Blazor script before packaging the app.
+On Linux with Bash, the .NET 10 SDK, curl, tar and sha256sum, run `./scripts/verify-release.sh` from the repository root. It builds Release, runs the tests, publishes to a temporary directory and starts WinStack on a random loopback port with fresh SQLite storage. It checks anonymous redirects, first registration, the first-win prompt, logout and the Blazor script before packaging the app.
 
 The script writes `TestResults/release.trx` and, on success, `TestResults/WinStack.tar.gz`. The GitHub Actions workflow runs on pushes, pull requests and manual dispatch and uploads available outputs as `winstack-release`.
 
@@ -174,4 +187,4 @@ tar -xzf TestResults/WinStack.tar.gz -C "$demo"
 (cd "$demo" && dotnet WinStack.dll --urls http://127.0.0.1:5080)
 ```
 
-Open http://127.0.0.1:5080 and follow the [challenge demo](docs/codex-evidence.md#one-month-challenge). The default SQLite demo data lives under the temporary directory.
+Open http://127.0.0.1:5080/register and follow the [challenge demo](docs/codex-evidence.md#one-month-challenge). The default SQLite demo data lives under the temporary directory.

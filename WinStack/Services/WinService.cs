@@ -96,7 +96,7 @@ public sealed class WinService(IDbContextFactory<AppDbContext> factory, TimeProv
             UpdatedAt = clock.GetUtcNow().UtcDateTime,
         };
         await using var db = await factory.CreateDbContextAsync();
-        win.UserId = await db.Users.Select(u => u.Id).SingleOrDefaultAsync();
+        win.UserId = db.OwnerId;
         db.RegularWins.Add(win);
         await db.SaveChangesAsync();
         return win;

@@ -282,7 +282,11 @@ namespace WinStack.Migrations
 
                     b.HasIndex("IsArchived")
                         .IsUnique()
-                        .HasFilter("IsArchived = 0 AND Deleted = 0");
+                        .HasFilter("NOT \"IsArchived\" AND NOT \"Deleted\" AND \"UserId\" IS NULL");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("NOT \"IsArchived\" AND NOT \"Deleted\"");
 
                     b.HasIndex("CreatedAt", "Id");
 

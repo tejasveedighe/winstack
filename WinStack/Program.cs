@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -22,19 +23,21 @@ var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
     DataSource = Path.Combine(directory, databaseName),
 }.ToString();
 
-builder.Services.AddSingleton<IDbContextFactory<AppDbContext>>(new Storage(connectionString,
+builder.Services.AddSingleton(new Storage(connectionString,
     builder.Configuration.GetConnectionString("Postgres")));
-builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());
+builder.Services.AddScoped(sp => sp.GetRequiredService<Storage>().CreateDbContext());
 builder.Services.AddHostedService<RolloverWorker>();
-var accounts = builder.Configuration.GetValue<bool>("Accounts:Enabled");
-if (accounts)
+builder.Services.AddScoped<IDbContextFactory<AppDbContext>>(sp =>
 {
-    builder.Services.AddIdentity<IdentityUser, IdentityRole>(options => options.Password.RequiredLength = 12)
-        .AddEntityFrameworkStores<AppDbContext>();
-    builder.Services.ConfigureApplicationCookie(options => options.LoginPath = "/account");
-    builder.Services.AddAuthorization(options => options.FallbackPolicy =
-        new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
-}
+    // Interactive Server supplies the circuit principal before components are initialized.
+    var state = sp.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync();
+    return sp.GetRequiredService<Storage>().ForUser(Accounts.UserId(state.GetAwaiter().GetResult().User));
+});
+builder.Services.AddIdentity<IdentityUser, IdentityRole>(options => options.Password.RequiredLength = 12)
+    .AddEntityFrameworkStores<AppDbContext>();
+builder.Services.ConfigureApplicationCookie(options => options.LoginPath = "/login");
+builder.Services.AddAuthorization(options => options.FallbackPolicy =
+    new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<WinService>();
 builder.Services.AddScoped<StackService>();
@@ -44,16 +47,10 @@ builder.Services.AddScoped<Statistics>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
-await using (
-    var db = await app
-        .Services.GetRequiredService<IDbContextFactory<AppDbContext>>()
-        .CreateDbContextAsync()
-)
+await using (var db = app.Services.GetRequiredService<Storage>().CreateDbContext())
 {
     app.Logger.LogInformation("Checking migrations for {Provider}", db.Database.ProviderName);
     await db.Database.MigrateAsync();
-    if (!accounts && await db.Users.AnyAsync())
-        throw new InvalidOperationException("Enable Accounts:Enabled to open an owned database.");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -61,19 +58,17 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseRouting();
-if (accounts)
-{
-    app.UseAuthentication();
-    app.UseAuthorization();
-    app.MapOwner(builder.Configuration["Accounts:SetupKey"]);
-}
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapAccounts();
 app.UseAntiforgery();
-app.MapGet("/backup/json", async (Transfer transfer) => Results.File(
-    System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(await transfer.ExportAsync()), "application/json", "winstack.json"));
-if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Postgres")))
-    app.MapGet("/backup/sqlite", async (Transfer transfer) => Results.File(
-        await transfer.SnapshotAsync(), "application/octet-stream", "winstack.db"));
-app.MapStaticAssets();
+app.MapGet("/backup/json", async (HttpContext context, Storage storage) =>
+{
+    var transfer = new Transfer(storage.ForUser(Accounts.UserId(context.User)));
+    return Results.File(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(await transfer.ExportAsync()),
+        "application/json", "winstack.json");
+});
+app.MapStaticAssets().AllowAnonymous();
 app.UseStaticFiles();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 

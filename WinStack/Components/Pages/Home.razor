@@ -61,18 +61,18 @@
         <button type="button" class="btn win-primary stack-actions-toggle" data-bs-toggle="menu"
                 data-bs-placement="top-end" @ref="_stackOpener" aria-controls="stack-actions-menu"
                 aria-expanded="false" aria-label="Stack actions" disabled="@RecordingDisabled">
-            <span aria-hidden="true">☰</span> Menu
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24">
+                <path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
         </button>
         <ul class="menu" id="stack-actions-menu">
             <li><button type="button" class="menu-item" aria-controls="new-stack-drawer" aria-haspopup="dialog"
                         @onclick="OpenStackDrawerAsync">Add Stack</button></li>
-            <li><button type="button" class="menu-item" aria-controls="stack-settings-dialog" aria-haspopup="dialog"
-                        @onclick="OpenStackSettingsAsync">Settings</button></li>
+            <li><button type="button" class="menu-item" @onclick="AddVersionAsync">Add Version</button></li>
         </ul>
     </div>
 
     <AddStackDialog @ref="_stackDialog" Saving="_busy" Error="@_stackError" OnSubmit="StartStackAsync" />
-    <StackSettingsDialog @ref="_stackSettings" />
 </main>
 
 @code {
@@ -82,7 +82,6 @@
     private ElementReference _stackOpener;
     private Stack? _currentStack;
     private AddStackDialog _stackDialog = default!;
-    private StackSettingsDialog _stackSettings = default!;
     private string? _stackError;
     private bool _dropFoundation;
     private bool _focusStackOpener;
@@ -173,22 +172,27 @@
         await Dialogs.OpenAsync<AddStackDialog>(_stackOpener);
     }
 
-    private async Task OpenStackSettingsAsync()
+    private async Task AddVersionAsync()
     {
         if (RecordingDisabled || _currentStack is not { } stack)
             return;
 
+        await RunAsync(async () =>
+        {
+            var version = await Stacks.AddVersionAsync(stack.Id);
+            stack.ActiveStackVersionId = version.Id;
+            ShowEmptyStack(stack);
+        }, "Could not add a version. Reload the page to try again.");
+    }
+
+    private void ShowEmptyStack(Stack stack)
+    {
+        _currentStack = stack;
+        _wins = [];
+        _total = 0;
         _error = null;
-        try
-        {
-            if (!await _stackSettings.OpenAsync(stack.Id, _stackOpener))
-                _error = "This stack is no longer available. Reload to update it.";
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Could not open rollover settings for stack {StackId}", stack.Id);
-            _error = "Could not open rollover settings. Try again.";
-        }
+        _dropFoundation = true;
+        _focusStackOpener = true;
     }
 
     private async Task StartStackAsync((string Name, RollOverPeriod Period) input)
@@ -211,12 +215,7 @@
                 Logger.LogWarning(ex, "Could not animate the switch to stack {StackId}", stack.Id);
             }
 
-            _currentStack = stack;
-            _wins = [];
-            _total = 0;
-            _error = null;
-            _dropFoundation = true;
-            _focusStackOpener = true;
+            ShowEmptyStack(stack);
         }
         catch (ArgumentException ex)
         {
