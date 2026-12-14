@@ -6,7 +6,26 @@ WinStack is an accomplishment tracker with individual user accounts. Record what
 
 WinStack runs on .NET 10 with Blazor Interactive Server and EF Core. The default setup uses a local SQLite database. Each account has its own stacks, regular wins, and statistics.
 
-[Run locally](#run-locally) · [Sign in](#register-sign-in-and-log-out) · [Record wins](#record-and-organize-wins) · [Back up your data](#backup-and-restore) · [Run with Podman](#run-with-podman) · [Verify a build](#verification)
+[Use WinStack online](#register-sign-in-and-log-out) · [Run locally](#run-locally) · [Record wins](#record-and-organize-wins) · [Back up your data](#backup-and-restore) · [Run with Podman](#run-with-podman) · [Verify a build](#verification)
+
+## Register, sign in, and log out
+
+[Open WinStack online](https://winstack-app-gfhtbegyd7h3bjf8.centralindia-01.azurewebsites.net/login?ReturnUrl=%2F). You can use the hosted app directly in your browser. If you already have an account, enter your username and password and select **Sign in**.
+
+### Create an account
+
+1. Select **Register** next to **New to WinStack?**
+2. Choose a unique username of 1–256 characters. Allowed characters are English letters, digits, and `.`, `_`, `@`, `+`, `-`.
+3. Enter a password with at least 12 characters with uppercase and lowercase letters, a digit, and a symbol. The hint below the password shows what is missing. **Create account** becomes available when both fields pass validation.
+4. Select **Create account**. WinStack signs you in and opens an empty **My wins** stack. The example stacks on the account pages are illustrations.
+
+### Sign out and return
+
+Choose **Logout** in the header or **Settings → Sign out**. Reopening Home now takes you to `/login`.
+
+To return, enter your username and password and select **Sign in**. Both fields are required. After an incorrect sign-in, the form keeps the username and clears the password.
+
+Accounts belong to the database used by the running app. Register separately on a fresh local installation, even if you already use the hosted demo.
 
 ## Run locally
 
@@ -25,16 +44,6 @@ Open [http://localhost:3000](http://localhost:3000). The checked-in HTTP profile
 Leave the terminal running while you use WinStack. Press **Ctrl+C** to stop it. To return later, run the last command from the repository root and sign in with the same account. By default, your accounts and history stay in `WinStack/data/winstack.db`.
 
 If the terminal reports that port 3000 is already in use, use `dotnet run --project WinStack --launch-profile http --urls http://localhost:5080` and follow the listening address in the terminal.
-
-## Register, sign in, and log out
-
-1. On the sign-in page, select **Register**. Use a unique username of 1–256 characters. Allowed characters are English letters, digits, and `.`, `_`, `@`, `+`, `-`.
-2. Enter at least 12 characters with uppercase and lowercase letters, a digit, and a symbol. The hint below the password shows what is missing. **Create account** becomes available when both fields pass validation.
-3. Select **Create account**. WinStack signs you in and opens an empty **My wins** stack. The example stacks on the account pages are illustrations.
-4. Choose **Logout** in the header or **Settings → Sign out**. Reopening Home now takes you to `/login`.
-5. To return, enter your username and password and select **Sign in**. Both fields are required. After an incorrect sign-in, the form keeps the username and clears the password.
-
-Accounts belong to the database used by the running app. Register separately on a fresh local installation, even if you already use the hosted demo.
 
 ## Record and organize wins
 
